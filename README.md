@@ -48,6 +48,7 @@ Läuft Ollama auf einem anderen Gerät, gehen Dokumentinhalte unverschlüsselt p
 - **Automatische Einordnung** – Ollama erkennt die Kategorie. Fällt es aus, greifen Stichwortregeln.
 - **Texterkennung** – PDF-Textlayer direkt, Scans und Bilder über ein Vision-Modell.
 - **Volltextsuche** – über alle Dokumente, mit SQLite FTS5.
+- **Scannen aus der App** – Netzwerkscanner per eSCL (AirScan), unter Windows zusätzlich jeder WIA-Scanner. Mehrere Seiten werden zu einem PDF zusammengefasst.
 - **Überwachter Eingang** – neue Dateien werden erkannt, auch auf SMB-Freigaben. Duplikate werden aussortiert.
 - **Eigene Kategorien** – in den Einstellungen editierbar. Umbenennen einer Hauptkategorie verschiebt die Dateien sofort.
 - **Physische Referenzen** – Ordner- und Dokument-Code für Papier, das im Ordner bleibt.
@@ -173,6 +174,7 @@ Ein Tag `v*` baut per GitHub Actions die Windows-Pakete und veröffentlicht sie 
 | Pfad | Inhalt |
 |---|---|
 | `src/main/` | Electron-Main: DB, Bibliothek, Pipeline, Ollama, IPC |
+| `src/main/scan/` | Scanner: eSCL mit mDNS-Suche, WIA über PowerShell, PDF aus JPEG-Seiten |
 | `src/preload/` | `contextBridge` für Hauptfenster und PDF-Worker |
 | `src/renderer/src/` | React + shadcn/ui |
 | `src/renderer/src/worker.ts` | versteckter Renderer: pdf.js-Text, Seiten-Rendering, Thumbnails |
