@@ -1,10 +1,11 @@
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { FileText, FolderArchive, LayoutDashboard, Plus, Search, Settings, Trash2, Upload } from 'lucide-react'
+import { FileText, FolderArchive, LayoutDashboard, Plus, ScanLine, Search, Settings, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SEARCH_INPUT_ID, useHotkeys } from '@/lib/hotkeys'
 import { importFiles, pickAndImport } from '@/lib/import'
+import { ScanDialog } from './ScanDialog'
 import { ShortcutHelp } from './ShortcutHelp'
 import { UpdateReadyButton } from './Updates'
 import { cn } from '@/lib/utils'
@@ -21,6 +22,7 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const [dragging, setDragging] = useState(false)
   const [help, setHelp] = useState(false)
+  const [scan, setScan] = useState(false)
 
   useHotkeys({
     'mod+k': () => {
@@ -60,6 +62,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="px-3 pb-3">
           <Button className="w-full justify-start" onClick={() => void pickAndImport()}>
             <Plus /> Importieren
+          </Button>
+          <Button variant="outline" className="mt-2 w-full justify-start" onClick={() => setScan(true)}>
+            <ScanLine /> Scannen
           </Button>
           <UpdateReadyButton />
         </div>
@@ -101,6 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </main>
       <ShortcutHelp open={help} onOpenChange={setHelp} />
+      <ScanDialog open={scan} onOpenChange={setScan} />
     </div>
   )
 }

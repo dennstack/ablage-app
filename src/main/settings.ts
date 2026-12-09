@@ -13,7 +13,9 @@ export const defaultSettings: Settings = {
   inboxPollSeconds: 10,
   theme: 'system',
   setupCompleted: false,
-  autoUpdate: false
+  autoUpdate: false,
+  scanDevice: null,
+  scanOptions: { source: 'platen', duplex: false, color: 'color', resolution: 300 }
 }
 
 export class SettingsStore {

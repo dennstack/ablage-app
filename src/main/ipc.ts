@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { dialog, ipcMain, type IpcMainInvokeEvent, nativeTheme, shell, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, type IpcMainInvokeEvent, nativeImage, nativeTheme, shell, type BrowserWindow } from 'electron'
 import { z } from 'zod'
 import type { AblageApi, Channel } from '@shared/ipc'
 import type { CategoryUsage, ImportResult } from '@shared/types'
@@ -10,6 +10,7 @@ import { REFERENCES_SYNC_KEY } from './pipeline/pipeline'
 import { checkOllama, OLLAMA_DOWNLOAD_URL, testModels } from './classifier/health'
 import { rebuildFromLibrary } from './library/rebuild'
 import { generateCode } from './lib/naming'
+import { ScanService } from './scan/scanner'
 import { RELEASES_URL, type Updater } from './updater'
 
 type Handler<C extends Channel> = (
@@ -58,6 +59,17 @@ const categorySave = z.object({
   version: z.string()
 })
 
+const scanDevice = z
+  .object({ id: z.string().min(1), name: z.string(), kind: z.enum(['escl', 'wia']) })
+  .refine((d) => d.id.startsWith(`${d.kind}:`), 'Ungültiges Gerät')
+
+const scanOptions = z.object({
+  source: z.enum(['platen', 'adf']),
+  duplex: z.boolean(),
+  color: z.enum(['color', 'gray']),
+  resolution: z.number().int().min(75).max(1200)
+})
+
 const settingsPatch = z
   .object({
     pathTemplate: z.string().trim().min(1),
@@ -104,6 +116,13 @@ export function registerIpc(
     }
     return results
   }
+
+  const scanner = new ScanService({
+    saved: () => ctx.settings.get().scanDevice,
+    importFile: (path) => ctx.pipeline.importFile(path, false),
+    onProgress: (pages) => getWindow()?.webContents.send('scan:progress', { pages }),
+    preview: (jpeg) => nativeImage.createFromBuffer(jpeg).resize({ width: 240 }).toDataURL()
+  })
 
   handle('settings:get', () => ctx.settings.get())
   handle('settings:update', (patch) => {
@@ -262,6 +281,26 @@ export function registerIpc(
     ctx.refs.remove(id)
     await ctx.saveReferences()
   })
+  handle('scan:devices', () => scanner.devices())
+  handle('scan:probe', (address) => scanner.probe(z.string().parse(address)))
+  handle('scan:capabilities', (device) => scanner.capabilities(scanDevice.parse(device)))
+  handle('scan:acquire', (device, options) => {
+    const d = scanDevice.parse(device)
+    const o = scanOptions.parse(options)
+    ctx.settings.update({ scanDevice: d, scanOptions: o })
+    return scanner.acquire(d, o).catch((err: unknown) => {
+      console.error(`scan via ${d.id} failed:`, err)
+      throw err
+    })
+  })
+  handle('scan:pages', () => scanner.pages())
+  handle('scan:removePage', (id) => scanner.removePage(z.string().parse(id)))
+  handle('scan:movePage', (id, delta) => scanner.movePage(z.string().parse(id), z.number().int().parse(delta)))
+  handle('scan:finish', () => {
+    ctx.library()
+    return scanner.finish()
+  })
+  handle('scan:discard', () => scanner.discard())
   handle('references:generateCode', () => {
     let code = generateCode()
     while (ctx.refs.codeExists(code)) code = generateCode()

@@ -121,6 +121,44 @@ export interface Settings {
   setupCompleted: boolean
   /** Opt-in: only this setting lets the app contact GitHub on its own. */
   autoUpdate: boolean
+  /** Last used scanner; kept so manually added devices survive restarts. */
+  scanDevice: ScanDevice | null
+  scanOptions: ScanOptions
+}
+
+export type ScanKind = 'escl' | 'wia'
+
+export interface ScanDevice {
+  /** `escl:<base url>` or `wia:<device id>`. */
+  id: string
+  name: string
+  kind: ScanKind
+}
+
+export interface ScanOptions {
+  source: 'platen' | 'adf'
+  duplex: boolean
+  color: 'color' | 'gray'
+  resolution: number
+}
+
+export interface ScanCapabilities {
+  platen: boolean
+  adf: boolean
+  duplex: boolean
+  color: boolean
+  gray: boolean
+  resolutions: number[]
+}
+
+export interface ScanPage {
+  id: string
+  /** Small JPEG data URL. */
+  preview: string
+}
+
+export interface ScanProgress {
+  pages: number
 }
 
 export type UpdatePhase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'

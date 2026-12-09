@@ -17,6 +17,11 @@ import type {
   PhysicalReference,
   RebuildResult,
   ReferenceInput,
+  ScanCapabilities,
+  ScanDevice,
+  ScanOptions,
+  ScanPage,
+  ScanProgress,
   Settings,
   UpdateState
 } from './types'
@@ -70,6 +75,18 @@ export interface AblageApi {
   'references:update'(id: string, patch: Partial<ReferenceInput>): PhysicalReference
   'references:delete'(id: string): void
   'references:generateCode'(): string
+
+  'scan:devices'(): ScanDevice[]
+  'scan:probe'(address: string): ScanDevice
+  'scan:capabilities'(device: ScanDevice): ScanCapabilities
+  /** Scans and appends to the pending document; returns all its pages. */
+  'scan:acquire'(device: ScanDevice, options: ScanOptions): ScanPage[]
+  'scan:pages'(): ScanPage[]
+  'scan:removePage'(id: string): ScanPage[]
+  'scan:movePage'(id: string, delta: number): ScanPage[]
+  /** Imports the pending pages as one PDF. */
+  'scan:finish'(): ImportResult
+  'scan:discard'(): void
 }
 
 export type Channel = keyof AblageApi
@@ -111,6 +128,15 @@ export const channels: Channel[] = [
   'references:update',
   'references:delete',
   'references:generateCode',
+  'scan:devices',
+  'scan:probe',
+  'scan:capabilities',
+  'scan:acquire',
+  'scan:pages',
+  'scan:removePage',
+  'scan:movePage',
+  'scan:finish',
+  'scan:discard',
   'updates:state',
   'updates:check',
   'updates:download',
@@ -122,6 +148,7 @@ export const channels: Channel[] = [
 export interface AblageEvents {
   'documents:changed': { id: string }
   'updates:changed': UpdateState
+  'scan:progress': ScanProgress
 }
 
 export type Promisified<T> = {
