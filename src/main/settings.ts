@@ -9,6 +9,7 @@ export const defaultSettings: Settings = {
   ollamaModel: 'mistral',
   ollamaVisionModel: 'qwen2.5vl',
   classifierMode: 'ollama',
+  reviewThreshold: 0.6,
   watchInbox: true,
   inboxPollSeconds: 10,
   theme: 'system',

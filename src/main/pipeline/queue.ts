@@ -15,6 +15,10 @@ export class SerialQueue {
       }
     })
   }
+
+  idle(): Promise<void> {
+    return this.tail
+  }
 }
 
 /** Shared holders run concurrently; an exclusive holder waits for them and blocks new ones. */

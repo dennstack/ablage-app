@@ -116,7 +116,13 @@ Antworte ausschließlich als JSON mit folgenden Feldern:
 - sender: Erkannter Absender/Firma – NUR wenn explizit im Text vorhanden, sonst null. Niemals raten oder erfinden.
 - doc_date: Datum des Dokuments im Format "2006-01-02" – NUR wenn explizit im Text vorhanden, sonst null. Niemals raten oder erfinden.
 - amount: Geldbetrag als Zahl – NUR wenn explizit im Text vorhanden, sonst null. Niemals raten oder erfinden.
-- deadlines: Array von Objekten mit {type, due_date, amount, notice_days, description}
+- deadlines: Fristen aus dem Text als Array von Objekten mit
+  - type: "zahlung", "kuendigung", "vertragsende" oder "frist"
+  - due_date: Fälligkeitsdatum im Format "2006-01-02", bei Kündigungen das Vertragsende
+  - amount: zu zahlender Betrag oder null
+  - notice_days: Kündigungsfrist in Tagen oder null
+  - description: kurze Beschreibung
+  Leeres Array, wenn keine Frist explizit genannt ist.
 
 Wichtig: Felder die nicht eindeutig aus dem Text hervorgehen MÜSSEN null sein. Keine Beispielwerte, keine Schätzungen.
 

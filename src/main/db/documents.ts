@@ -1,5 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
-import type { Document, DocumentListItem, DocumentPage, DocumentQuery } from '@shared/types'
+import type { Deadline, Document, DocumentListItem, DocumentPage, DocumentQuery, UpcomingDeadline } from '@shared/types'
+import { actionDate } from '../deadlines'
 import { type Db, now } from './index'
 
 const listColumns = `d.id, d.title, d.category_id, d.status, d.status_message, d.ocr_source, d.relative_path,
@@ -9,8 +10,22 @@ const listColumns = `d.id, d.title, d.category_id, d.status, d.status_message, d
 const docColumns = [
   'id', 'title', 'category_id', 'status', 'status_message', 'ocr_text', 'ocr_source', 'relative_path',
   'file_hash', 'original_filename', 'mime_type', 'doc_date', 'sender', 'amount', 'classifier_source',
-  'classifier_response', 'created_at', 'updated_at', 'deleted_at'
+  'classifier_response', 'deadlines', 'created_at', 'updated_at', 'deleted_at'
 ] as const
+
+type DocumentRow = Omit<Document, 'deadlines'> & { deadlines: string }
+
+function toSql(column: string, value: unknown): SQLInputValue {
+  // sidecars written before deadlines existed lack the field
+  if (column === 'deadlines') return JSON.stringify(value ?? [])
+  return (value ?? null) as SQLInputValue
+}
+
+function fromRow(row: unknown): Document | null {
+  if (!row) return null
+  const r = row as DocumentRow
+  return { ...r, deadlines: JSON.parse(r.deadlines) as Deadline[] }
+}
 
 /** Snippet highlight delimiters; the renderer splits on them instead of parsing HTML. */
 export const MARK_START = '\u0002'
@@ -33,17 +48,15 @@ export class DocumentRepo {
     const placeholders = docColumns.map(() => '?').join(', ')
     this.db
       .prepare(`INSERT INTO documents (${docColumns.join(', ')}) VALUES (${placeholders})`)
-      .run(...docColumns.map((c) => doc[c] as SQLInputValue))
+      .run(...docColumns.map((c) => toSql(c, doc[c])))
   }
 
   get(id: string): Document | null {
-    const row = this.db.prepare(`SELECT ${docColumns.join(', ')} FROM documents WHERE id = ?`).get(id)
-    return (row as Document | undefined) ?? null
+    return fromRow(this.db.prepare(`SELECT ${docColumns.join(', ')} FROM documents WHERE id = ?`).get(id))
   }
 
   findByHash(hash: string): Document | null {
-    const row = this.db.prepare(`SELECT ${docColumns.join(', ')} FROM documents WHERE file_hash = ?`).get(hash)
-    return (row as Document | undefined) ?? null
+    return fromRow(this.db.prepare(`SELECT ${docColumns.join(', ')} FROM documents WHERE file_hash = ?`).get(hash))
   }
 
   update(id: string, fields: Partial<Omit<Document, 'id'>>): Document {
@@ -52,7 +65,7 @@ export class DocumentRepo {
       const set = [...entries.map(([k]) => `${k} = ?`), 'updated_at = ?'].join(', ')
       this.db
         .prepare(`UPDATE documents SET ${set} WHERE id = ?`)
-        .run(...entries.map(([, v]) => (v ?? null) as SQLInputValue), now(), id)
+        .run(...entries.map(([k, v]) => toSql(k, v)), now(), id)
     }
     const doc = this.get(id)
     if (!doc) throw new Error(`document ${id} not found`)
@@ -82,6 +95,10 @@ export class DocumentRepo {
       where.push("(d.category_id = ? OR d.category_id LIKE ? || '\\_%' ESCAPE '\\')")
       params.push(query.category, query.category)
     }
+    if (query.status) {
+      where.push('d.status = ?')
+      params.push(query.status)
+    }
     if (query.from) {
       where.push('d.doc_date >= ?')
       params.push(query.from)
@@ -102,7 +119,7 @@ export class DocumentRepo {
   }
 
   listAll(): Document[] {
-    return this.db.prepare(`SELECT ${docColumns.join(', ')} FROM documents`).all() as unknown as Document[]
+    return this.db.prepare(`SELECT ${docColumns.join(', ')} FROM documents`).all().map((r) => fromRow(r)!)
   }
 
   listUnfinished(): string[] {
@@ -149,15 +166,36 @@ export class DocumentRepo {
     else this.db.prepare('DELETE FROM pending_sync WHERE key = ?').run(key)
   }
 
-  counts(): { total: number; pending: number; errors: number } {
+  counts(): { total: number; pending: number; review: number; errors: number } {
     return this.db
       .prepare(
         `SELECT COUNT(*) AS total,
           COALESCE(SUM(status IN ('pending', 'processing')), 0) AS pending,
+          COALESCE(SUM(status = 'review'), 0) AS review,
           COALESCE(SUM(status = 'error'), 0) AS errors
          FROM documents WHERE deleted_at IS NULL`
       )
-      .get() as { total: number; pending: number; errors: number }
+      .get() as { total: number; pending: number; review: number; errors: number }
+  }
+
+  /** Open deadlines of active documents whose action date is on or before `until`, earliest first. */
+  upcomingDeadlines(until: string): UpcomingDeadline[] {
+    const rows = this.db
+      .prepare(
+        `SELECT d.id AS document_id, d.title AS document_title, j.value AS deadline
+         FROM documents d, json_each(d.deadlines) j
+         WHERE d.deleted_at IS NULL
+           AND json_extract(j.value, '$.done') = 0
+           AND json_extract(j.value, '$.due_date') IS NOT NULL`
+      )
+      .all() as { document_id: string; document_title: string; deadline: string }[]
+    return rows
+      .map((r) => {
+        const d = JSON.parse(r.deadline) as Deadline
+        return { ...d, document_id: r.document_id, document_title: r.document_title, action_date: actionDate(d)! }
+      })
+      .filter((d) => d.action_date <= until)
+      .sort((a, b) => a.action_date.localeCompare(b.action_date))
   }
 
   suggestions(prefix: string, limit = 8): string[] {

@@ -3,9 +3,10 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { CategorySaveResult, Document, DocumentPatch, ImportResult, Settings } from '@shared/types'
 import type { Categories } from '../categories'
-import type { Classifier } from '../classifier/types'
+import type { ClassificationResult, Classifier } from '../classifier/types'
 import type { DocumentRepo } from '../db/documents'
 import { now } from '../db'
+import { mergeDeadlines } from '../deadlines'
 import { DIRS, type Library } from '../library/library'
 import { renderTemplate, stripExtension } from '../lib/naming'
 import { extractText, mimeFor } from '../ocr/extract'
@@ -14,6 +15,15 @@ import { Gate, SerialQueue } from './queue'
 
 /** Journal key for `.ablage/references.json`; document keys are UUIDs. */
 export const REFERENCES_SYNC_KEY = 'references'
+
+/** Why a classification needs a human look, or null when it can be trusted. */
+export function reviewReason(result: ClassificationResult, knownCategory: boolean, threshold: number): string | null {
+  if (!knownCategory) return `Unbekannte Kategorie „${result.category_id}“`
+  // keyword scores are not calibrated; only a miss is a reliable signal
+  if (result.source === 'rules') return result.confidence === 0 ? 'Keine Stichwörter gefunden' : null
+  if (result.confidence < threshold) return `Unsichere Einordnung (Konfidenz ${Math.round(result.confidence * 100)} %)`
+  return null
+}
 
 export interface PipelineDeps {
   docs: DocumentRepo
@@ -86,6 +96,7 @@ export class Pipeline {
         amount: null,
         classifier_source: null,
         classifier_response: null,
+        deadlines: [],
         created_at: ts,
         updated_at: ts,
         deleted_at: null
@@ -104,6 +115,11 @@ export class Pipeline {
 
   enqueue(id: string, mode: 'full' | 'classify'): void {
     this.queue.push(`${mode}:${id}`, () => this.gate.shared(() => this.process(id, mode)))
+  }
+
+  /** Resolves once every queued job has run. */
+  idle(): Promise<void> {
+    return this.queue.idle()
   }
 
   resumeUnfinished(): void {
@@ -146,7 +162,7 @@ export class Pipeline {
       }
 
       if (!text.trim()) {
-        doc = this.d.docs.update(id, { status: 'done', status_message: 'Kein Text erkannt – bitte manuell einordnen' })
+        doc = this.d.docs.update(id, { status: 'review', status_message: 'Kein Text erkannt – bitte manuell einordnen' })
         await library.writeSidecar(doc)
         this.d.notify(id)
         return
@@ -154,7 +170,9 @@ export class Pipeline {
 
       this.setStatus(id, 'processing', 'Wird klassifiziert')
       const result = await this.d.classifier().classify(text)
-      const category = this.d.categories.isKnown(result.category_id) ? result.category_id : 'sonstiges'
+      const known = this.d.categories.isKnown(result.category_id)
+      const category = known ? result.category_id : 'sonstiges'
+      const review = reviewReason(result, known, settings.reviewThreshold)
       const sender = result.sender ?? doc.sender
       const docDate = result.doc_date ?? doc.doc_date
       // without an LLM title keep the filename; date and sender are already part of the path template
@@ -171,8 +189,9 @@ export class Pipeline {
         relative_path: rel,
         classifier_source: result.source,
         classifier_response: JSON.stringify(result, null, 2),
-        status: 'done',
-        status_message: null
+        deadlines: mergeDeadlines(doc.deadlines, result.deadlines),
+        status: review ? 'review' : 'done',
+        status_message: review
       })
       await library.writeSidecar(doc)
       this.d.notify(id)
@@ -185,14 +204,26 @@ export class Pipeline {
     }
   }
 
-  /** Moves first, so a failed move leaves the document, its DB row and its sidecar untouched. */
+  /** Editing metadata other than deadlines counts as confirming a document in review. */
   updateMetadata(id: string, patch: DocumentPatch): Promise<Document> {
+    return this.edit(id, patch, Object.keys(patch).some((k) => k !== 'deadlines'))
+  }
+
+  confirm(id: string): Promise<Document> {
+    return this.edit(id, {}, true)
+  }
+
+  /** Moves first, so a failed move leaves the document, its DB row and its sidecar untouched. */
+  private edit(id: string, patch: DocumentPatch, confirm: boolean): Promise<Document> {
     return this.gate.shared(async () => {
       const library = this.d.library()
       const before = this.d.docs.get(id)
       if (!before) throw new Error(`document ${id} not found`)
       const rel = before.deleted_at ? before.relative_path : await library.relocate(before.relative_path, this.targetBase({ ...before, ...patch }))
-      const doc = this.d.docs.update(id, rel === before.relative_path ? patch : { ...patch, relative_path: rel })
+      const fields: Partial<Document> = { ...patch }
+      if (rel !== before.relative_path) fields.relative_path = rel
+      if (confirm && before.status === 'review') Object.assign(fields, { status: 'done', status_message: null })
+      const doc = this.d.docs.update(id, fields)
       try {
         await library.writeSidecar(doc)
         this.d.docs.clearPending(id)

@@ -133,6 +133,16 @@ export function Settings() {
                 </SelectContent>
               </Select>
             </div>
+            <TextSetting
+              label="Prüfschwelle (%)"
+              value={String(Math.round(s.reviewThreshold * 100))}
+              onSave={(v) => {
+                const n = Number(v)
+                if (Number.isInteger(n) && n >= 0 && n <= 100) void save({ reviewThreshold: n / 100 })
+                else toast.error('Prüfschwelle muss zwischen 0 und 100 liegen')
+              }}
+              hint="Ollama-Ergebnisse mit geringerer Konfidenz landen unter „Zu prüfen“."
+            />
             <TextSetting label="URL" value={s.ollamaUrl} onSave={(v) => save({ ollamaUrl: v })} mono />
             <div className="grid grid-cols-2 gap-4">
               <TextSetting label="Textmodell" value={s.ollamaModel} onSave={(v) => save({ ollamaModel: v })} options={ollama?.models} />

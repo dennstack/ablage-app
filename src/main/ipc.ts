@@ -9,6 +9,7 @@ import { transaction } from './db'
 import { REFERENCES_SYNC_KEY } from './pipeline/pipeline'
 import { checkOllama, OLLAMA_DOWNLOAD_URL, testModels } from './classifier/health'
 import { rebuildFromLibrary } from './library/rebuild'
+import { addDays, localToday } from './deadlines'
 import { generateCode } from './lib/naming'
 import { ScanService } from './scan/scanner'
 import { RELEASES_URL, type Updater } from './updater'
@@ -26,7 +27,18 @@ const documentPatch = z
     category_id: z.string().min(1),
     doc_date: dateOrNull,
     sender: optText,
-    amount: z.number().finite().nullable()
+    amount: z.number().finite().nullable(),
+    deadlines: z.array(
+      z.object({
+        id: z.string().min(1),
+        type: z.string(),
+        due_date: dateOrNull,
+        amount: z.number().finite().nullable(),
+        notice_days: z.number().int().min(0).nullable(),
+        description: z.string(),
+        done: z.boolean()
+      })
+    )
   })
   .partial()
 
@@ -77,6 +89,7 @@ const settingsPatch = z
     ollamaModel: z.string().trim().min(1),
     ollamaVisionModel: z.string().trim().min(1),
     classifierMode: z.enum(['ollama', 'rules']),
+    reviewThreshold: z.number().min(0).max(1),
     watchInbox: z.boolean(),
     inboxPollSeconds: z.number().int().min(2).max(3600),
     setupCompleted: z.boolean(),
@@ -208,12 +221,14 @@ export function registerIpc(
 
   handle('dashboard:get', () => ({
     recent: ctx.docs.list({ limit: 8 }).items,
+    deadlines: ctx.docs.upcomingDeadlines(addDays(localToday(), 30)),
     counts: { ...ctx.docs.counts(), references: ctx.refs.count() }
   }))
 
   handle('documents:list', (query) => ctx.docs.list(query ?? {}))
   handle('documents:get', (id) => ctx.docs.get(id))
   handle('documents:update', (id, patch) => ctx.pipeline.updateMetadata(id, documentPatch.parse(patch)))
+  handle('documents:confirm', (id) => ctx.pipeline.confirm(id))
   handle('documents:delete', (id) => ctx.pipeline.trash(id))
   handle('documents:reprocess', (id) => ctx.pipeline.enqueue(id, 'full'))
   handle('documents:reclassify', (id) => ctx.pipeline.enqueue(id, 'classify'))

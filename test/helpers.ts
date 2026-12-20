@@ -19,6 +19,7 @@ export function makeDoc(over: Partial<Document> = {}): Document {
     amount: null,
     classifier_source: null,
     classifier_response: null,
+    deadlines: [],
     created_at: ts,
     updated_at: ts,
     deleted_at: null,
