@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { FALLBACK_CATEGORY } from '@shared/categories'
+import { MAX_NOTICE_DAYS } from '@shared/deadlines'
 import type { Category } from '@shared/types'
 import { ollamaFetch } from '../ocr/vision'
 import { isValidDate } from './rules'
@@ -15,7 +16,6 @@ const nullableNumber = z.union([z.number(), z.string()]).nullish().transform((v)
   return Number.isFinite(n) ? n : null
 })
 
-const MAX_NOTICE_DAYS = 3650
 /** Implausible values become null, so one bad field neither discards the result nor breaks date math. */
 const noticeDays = nullableNumber.catch(null).transform((v) => {
   const days = v === null ? null : Math.ceil(v)

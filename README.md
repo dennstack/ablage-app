@@ -48,7 +48,7 @@ Läuft Ollama auf einem anderen Gerät, gehen Dokumentinhalte unverschlüsselt p
 - **Automatische Einordnung** – Ollama erkennt die Kategorie. Fällt es aus, greifen Stichwortregeln.
 - **Texterkennung** – PDF-Textlayer direkt, Scans und Bilder über ein Vision-Modell.
 - **Volltextsuche** – über alle Dokumente, mit SQLite FTS5.
-- **Fristen** – Zahlungs- und Kündigungsfristen werden erkannt, die Übersicht zeigt, was in 30 Tagen fällig ist.
+- **Fristen** – Zahlungs- und Kündigungsfristen werden erkannt, die Übersicht zeigt, was in 30 Tagen fällig ist. Eigene Fristen kannst du ergänzen und erkannte bearbeiten.
 - **Zu prüfen** – unsichere Einordnungen werden markiert, bis du sie bestätigst. Die Schwelle stellst du in den Einstellungen ein.
 - **Scannen aus der App** – Netzwerkscanner per eSCL (AirScan), unter Windows zusätzlich jeder WIA-Scanner. Mehrere Seiten werden zu einem PDF zusammengefasst.
 - **Überwachter Eingang** – neue Dateien werden erkannt, auch auf SMB-Freigaben. Duplikate werden aussortiert.

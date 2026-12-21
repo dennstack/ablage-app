@@ -9,7 +9,8 @@ import { transaction } from './db'
 import { REFERENCES_SYNC_KEY } from './pipeline/pipeline'
 import { checkOllama, OLLAMA_DOWNLOAD_URL, testModels } from './classifier/health'
 import { rebuildFromLibrary } from './library/rebuild'
-import { addDays, localToday } from '@shared/deadlines'
+import { addDays, localToday, MAX_NOTICE_DAYS } from '@shared/deadlines'
+import { isValidDate } from './classifier/rules'
 import { generateCode } from './lib/naming'
 import { ScanService } from './scan/scanner'
 import { RELEASES_URL, type Updater } from './updater'
@@ -19,6 +20,7 @@ type Handler<C extends Channel> = (
 ) => ReturnType<AblageApi[C]> | Promise<ReturnType<AblageApi[C]>>
 
 const dateOrNull = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
+const deadlineDate = z.string().refine(isValidDate, 'Ungültiges Datum').nullable()
 const optText = z.string().trim().nullable().transform((v) => v || null)
 
 const documentPatch = z
@@ -31,12 +33,14 @@ const documentPatch = z
     deadlines: z.array(
       z.object({
         id: z.string().min(1),
-        type: z.string(),
-        due_date: dateOrNull,
+        type: z.string().min(1),
+        due_date: deadlineDate,
         amount: z.number().finite().nullable(),
-        notice_days: z.number().int().min(0).max(3650).nullable(),
+        notice_days: z.number().int().min(0).max(MAX_NOTICE_DAYS).nullable(),
         description: z.string(),
-        done: z.boolean()
+        done: z.boolean(),
+        manual: z.boolean().optional(),
+        origin: z.object({ type: z.string(), due_date: deadlineDate }).optional()
       })
     )
   })

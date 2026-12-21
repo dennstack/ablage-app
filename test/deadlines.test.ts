@@ -7,7 +7,8 @@ import type { Deadline } from '../src/shared/types'
 import { migrate } from '../src/main/db'
 import { DocumentRepo } from '../src/main/db/documents'
 import { mergeDeadlines } from '../src/main/deadlines'
-import { actionDate, addDays } from '../src/shared/deadlines'
+import { parseAmount } from '../src/shared/amount'
+import { actionDate, addDays, editDeadline } from '../src/shared/deadlines'
 import { Library } from '../src/main/library/library'
 import { rebuildFromLibrary } from '../src/main/library/rebuild'
 import { makeDoc } from './helpers'
@@ -64,8 +65,62 @@ describe('mergeDeadlines', () => {
     expect(merged[1].done).toBe(false)
   })
 
+  it('gives two hints with the same type and date separate ids', () => {
+    const hint = { type: 'zahlung', due_date: '2026-03-01', amount: null, notice_days: null, description: '' }
+    const merged = mergeDeadlines([deadline({ id: 'a', done: true })], [hint, hint])
+    expect(merged.map((d) => d.done)).toEqual([true, false])
+    expect(merged[0].id).toBe('a')
+    expect(merged[1].id).not.toBe('a')
+  })
+
+  it('keeps created and edited deadlines and does not add the original again', () => {
+    const own = deadline({ id: 'eigene', type: 'frist', due_date: '2026-05-05', manual: true })
+    const edited = deadline({ id: 'bearbeitet', due_date: '2026-03-15', manual: true, origin: { type: 'zahlung', due_date: '2026-03-01' } })
+    const old = deadline({ id: 'alt', due_date: '2026-01-01' })
+    const hint = (due_date: string) => ({ type: 'zahlung', due_date, amount: 5, notice_days: null, description: 'KI' })
+    const merged = mergeDeadlines([own, old, edited], [hint('2026-03-01'), hint('2026-03-15'), hint('2026-06-01')])
+    expect(merged.slice(0, 2)).toEqual([own, edited])
+    expect(merged).toHaveLength(3)
+    expect(merged[2]).toMatchObject({ due_date: '2026-06-01', description: 'KI' })
+    expect(mergeDeadlines([own, old, edited], [])).toEqual([own, edited])
+  })
+
   it('returns an empty list without hints', () => {
     expect(mergeDeadlines([deadline()], [])).toEqual([])
+  })
+})
+
+describe('editDeadline', () => {
+  const fields = { type: 'frist', due_date: '2026-07-01', amount: 3, notice_days: null, description: 'Neu' }
+
+  it('creates an open deadline owned by the user', () => {
+    expect(editDeadline(null, fields)).toEqual({ id: expect.any(String), ...fields, done: false, manual: true })
+  })
+
+  it('remembers what was detected, also after a second edit', () => {
+    const first = editDeadline(deadline({ id: 'a', done: true }), fields)
+    expect(first).toEqual({ id: 'a', ...fields, done: true, manual: true, origin: { type: 'zahlung', due_date: '2026-03-01' } })
+    expect(editDeadline(first, { ...fields, due_date: '2026-08-01' }).origin).toEqual({ type: 'zahlung', due_date: '2026-03-01' })
+  })
+
+  it('has no origin when a created deadline is edited', () => {
+    expect(editDeadline(deadline({ manual: true }), fields)).not.toHaveProperty('origin')
+  })
+})
+
+describe('parseAmount', () => {
+  it.each([
+    ['', null],
+    ['12,50', 12.5],
+    ['12.50', 12.5],
+    ['1.234,50 €', 1234.5],
+    ['1.234', 1234],
+    ['1234', 1234]
+  ])('reads "%s" as %s', (input, expected) => expect(parseAmount(input)).toBe(expected))
+
+  it('rejects text', () => {
+    expect(() => parseAmount('zwölf')).toThrow('Ungültiger Betrag')
+    expect(() => parseAmount('1,2,3')).toThrow('Ungültiger Betrag')
   })
 })
 

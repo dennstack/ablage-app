@@ -11,7 +11,13 @@ export interface Deadline {
   notice_days: number | null
   description: string
   done: boolean
+  /** Created or edited by the user; reclassifying must not touch it. */
+  manual?: boolean
+  /** What the classifier found before the user edited it, to recognise it next time. */
+  origin?: { type: string; due_date: string | null }
 }
+
+export type DeadlineFields = Pick<Deadline, 'type' | 'due_date' | 'amount' | 'notice_days' | 'description'>
 
 export interface UpcomingDeadline extends Deadline {
   document_id: string

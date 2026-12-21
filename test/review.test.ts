@@ -60,6 +60,7 @@ describe('Pipeline review and deadlines', () => {
   let docs: DocumentRepo
   let pipeline: Pipeline
   let next: ClassificationResult
+  let classifyText: () => Promise<ClassificationResult>
 
   const add = async (over: Partial<Document> = {}): Promise<Document> => {
     const relative_path = `Dokumente/Sonstiges/${crypto.randomUUID()}.txt`
@@ -84,13 +85,14 @@ describe('Pipeline review and deadlines', () => {
     migrate(db)
     docs = new DocumentRepo(db)
     next = result()
+    classifyText = async () => next
     pipeline = new Pipeline({
       docs,
       categories,
       worker: {},
       library: () => library,
       settings: () => ({ pathTemplate: '{category}/{title}', reviewThreshold: 0.6 }) as Settings,
-      classifier: () => ({ classify: async () => next }),
+      classifier: () => ({ classify: () => classifyText() }),
       thumbsDir: join(library.root, 'thumbs'),
       notify: () => undefined,
       saveReferences: async () => undefined
@@ -145,6 +147,26 @@ describe('Pipeline review and deadlines', () => {
     expect(second.deadlines).toHaveLength(2)
     expect(second.deadlines[0]).toMatchObject({ id: first.deadlines[0].id, done: true })
     expect(second.deadlines[1]).toMatchObject({ type: 'kuendigung', notice_days: 30, done: false })
+  })
+
+  it('keeps a deadline added while the classifier is running', async () => {
+    const doc = await add()
+    const own = { id: 'eigene', type: 'frist', due_date: '2026-05-05', amount: null, notice_days: null, description: 'Eigene', done: false, manual: true }
+    let release!: () => void
+    let started!: () => void
+    const running = new Promise<void>((r) => (started = r))
+    const held = new Promise<void>((r) => (release = r))
+    classifyText = async () => {
+      started()
+      await held
+      return next
+    }
+    const done = classify(doc.id)
+    await running
+    await pipeline.updateMetadata(doc.id, { deadlines: [own] })
+    release()
+    expect((await done).deadlines).toEqual([own])
+    expect((await sidecar(doc.id)).deadlines).toEqual([own])
   })
 
   it('confirms a document in review when metadata is edited', async () => {
