@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
-import { AlertCircle, FileText, FolderArchive, Loader2 } from 'lucide-react'
+import { AlertCircle, CalendarClock, CircleHelp, FileText, FolderArchive, Loader2 } from 'lucide-react'
+import type { UpcomingDeadline } from '@shared/types'
 import { CardSizeToggle, cardGridClass, useCardSize } from '@/components/CardSize'
 import { DocumentCard } from '@/components/DocumentCard'
 import { PageHeader } from '@/components/AppShell'
@@ -8,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { useCategories, useData } from '@/lib/hooks'
+import { localToday } from '@shared/deadlines'
+import { formatAmount, formatDate } from '@/lib/format'
 import { pickAndImport } from '@/lib/import'
 
 export function Dashboard() {
@@ -18,7 +21,8 @@ export function Dashboard() {
   const stats = [
     { label: 'Dokumente', value: data?.counts.total, icon: FileText, to: '/documents' },
     { label: 'In Verarbeitung', value: data?.counts.pending, icon: Loader2, to: '/documents' },
-    { label: 'Fehler', value: data?.counts.errors, icon: AlertCircle, to: '/documents' },
+    { label: 'Zu prüfen', value: data?.counts.review, icon: CircleHelp, to: '/documents?status=review' },
+    { label: 'Fehler', value: data?.counts.errors, icon: AlertCircle, to: '/documents?status=error' },
     { label: 'Physische Referenzen', value: data?.counts.references, icon: FolderArchive, to: '/references' }
   ]
 
@@ -39,6 +43,8 @@ export function Dashboard() {
             </Link>
           ))}
         </div>
+
+        {data && data.deadlines.length > 0 && <Deadlines items={data.deadlines} />}
 
         <section>
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -65,5 +71,33 @@ export function Dashboard() {
         </section>
       </div>
     </>
+  )
+}
+
+function Deadlines({ items }: { items: UpcomingDeadline[] }) {
+  const today = localToday()
+  return (
+    <section>
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+        <CalendarClock className="size-5" /> Fällig in 30 Tagen
+      </h2>
+      <Card className="py-2">
+        <CardContent className="divide-y px-0">
+          {items.map((d) => (
+            <Link key={d.id} to={`/documents/${d.document_id}`} className="flex items-center gap-4 px-4 py-2 text-sm hover:bg-muted/50">
+              <span className={`w-24 shrink-0 tabular-nums ${d.action_date < today ? 'font-medium text-destructive' : ''}`}>
+                {formatDate(d.action_date)}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {d.description || d.type}
+                <span className="text-muted-foreground"> · {d.document_title}</span>
+              </span>
+              {d.notice_days ? <span className="shrink-0 text-xs text-muted-foreground">Kündigung, Ende {formatDate(d.due_date)}</span> : null}
+              {d.amount !== null && <span className="shrink-0 tabular-nums">{formatAmount(d.amount)}</span>}
+            </Link>
+          ))}
+        </CardContent>
+      </Card>
+    </section>
   )
 }

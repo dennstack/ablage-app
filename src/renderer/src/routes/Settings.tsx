@@ -133,6 +133,17 @@ export function Settings() {
                 </SelectContent>
               </Select>
             </div>
+            <TextSetting
+              label="Prüfschwelle (%)"
+              value={String(Math.round(s.reviewThreshold * 100))}
+              onSave={(v) => {
+                const n = Number(v)
+                if (v.trim() && Number.isInteger(n) && n >= 0 && n <= 100) return void save({ reviewThreshold: n / 100 })
+                toast.error('Prüfschwelle muss zwischen 0 und 100 liegen')
+                return false
+              }}
+              hint="Ollama-Ergebnisse mit geringerer Konfidenz landen unter „Zu prüfen“."
+            />
             <TextSetting label="URL" value={s.ollamaUrl} onSave={(v) => save({ ollamaUrl: v })} mono />
             <div className="grid grid-cols-2 gap-4">
               <TextSetting label="Textmodell" value={s.ollamaModel} onSave={(v) => save({ ollamaModel: v })} options={ollama?.models} />
@@ -205,7 +216,7 @@ export function Settings() {
   )
 }
 
-function TextSetting(props: { label: string; value: string; onSave: (v: string) => void; hint?: string; mono?: boolean; options?: string[] }) {
+function TextSetting(props: { label: string; value: string; /** Return false to reject the input. */ onSave: (v: string) => unknown; hint?: string; mono?: boolean; options?: string[] }) {
   const [v, setV] = useState(props.value)
   useEffect(() => setV(props.value), [props.value])
   const listId = props.options ? `list-${props.label}` : undefined
@@ -217,7 +228,9 @@ function TextSetting(props: { label: string; value: string; onSave: (v: string) 
         list={listId}
         className={props.mono ? 'font-mono text-xs' : undefined}
         onChange={(e) => setV(e.target.value)}
-        onBlur={() => v !== props.value && props.onSave(v)}
+        onBlur={() => {
+          if (v !== props.value && props.onSave(v) === false) setV(props.value)
+        }}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       />
       {props.options && (

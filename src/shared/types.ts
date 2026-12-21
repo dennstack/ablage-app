@@ -1,4 +1,24 @@
-export type DocStatus = 'pending' | 'processing' | 'done' | 'error'
+/** `review`: processed, but the classification needs a human look. */
+export type DocStatus = 'pending' | 'processing' | 'done' | 'review' | 'error'
+
+export interface Deadline {
+  id: string
+  /** e.g. `zahlung`, `kuendigung`, `frist`, as the classifier names it. */
+  type: string
+  due_date: string | null
+  amount: number | null
+  /** Notice period: action is due this many days before `due_date`. */
+  notice_days: number | null
+  description: string
+  done: boolean
+}
+
+export interface UpcomingDeadline extends Deadline {
+  document_id: string
+  document_title: string
+  /** `due_date` minus `notice_days`. */
+  action_date: string
+}
 
 export interface Document {
   id: string
@@ -17,22 +37,24 @@ export interface Document {
   amount: number | null
   classifier_source: string | null
   classifier_response: string | null
+  deadlines: Deadline[]
   created_at: string
   updated_at: string
   deleted_at: string | null
 }
 
-export interface DocumentListItem extends Omit<Document, 'ocr_text' | 'classifier_response'> {
+export interface DocumentListItem extends Omit<Document, 'ocr_text' | 'classifier_response' | 'deadlines'> {
   snippet?: string
 }
 
 export type DocumentPatch = Partial<
-  Pick<Document, 'title' | 'category_id' | 'doc_date' | 'sender' | 'amount'>
+  Pick<Document, 'title' | 'category_id' | 'doc_date' | 'sender' | 'amount' | 'deadlines'>
 >
 
 export interface DocumentQuery {
   q?: string
   category?: string
+  status?: DocStatus
   from?: string
   to?: string
   limit?: number
@@ -114,6 +136,8 @@ export interface Settings {
   ollamaModel: string
   ollamaVisionModel: string
   classifierMode: ClassifierMode
+  /** Ollama results below this confidence get status `review`. */
+  reviewThreshold: number
   watchInbox: boolean
   inboxPollSeconds: number
   theme: ThemeMode
@@ -217,5 +241,7 @@ export interface RebuildResult {
 
 export interface DashboardData {
   recent: DocumentListItem[]
-  counts: { total: number; pending: number; errors: number; references: number }
+  /** Open deadlines whose action date is at most 30 days ahead, overdue ones included. */
+  deadlines: UpcomingDeadline[]
+  counts: { total: number; pending: number; review: number; errors: number; references: number }
 }

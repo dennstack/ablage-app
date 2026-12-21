@@ -52,6 +52,8 @@ export interface AblageApi {
   'documents:list'(query: DocumentQuery): DocumentPage
   'documents:get'(id: string): Document | null
   'documents:update'(id: string, patch: DocumentPatch): Document
+  /** Accepts the classification of a document in `review`. */
+  'documents:confirm'(id: string): Document
   'documents:delete'(id: string): void
   'documents:reprocess'(id: string): void
   'documents:reclassify'(id: string): void
@@ -108,6 +110,7 @@ export const channels: Channel[] = [
   'documents:list',
   'documents:get',
   'documents:update',
+  'documents:confirm',
   'documents:delete',
   'documents:reprocess',
   'documents:reclassify',

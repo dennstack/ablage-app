@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import type { DocStatus } from '@shared/types'
 import { LayoutGrid, List, X } from 'lucide-react'
 import { CardSizeToggle, cardGridClass, useCardSize } from '@/components/CardSize'
 import { DocumentCard } from '@/components/DocumentCard'
@@ -11,6 +12,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from '@/lib/api'
 import { formatAmount, formatDate } from '@/lib/format'
@@ -31,13 +33,14 @@ export function Documents() {
   const category = params.get('category') ?? ''
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
+  const status = (params.get('status') ?? '') as DocStatus | ''
   const debouncedQ = useDebounced(q)
   const [sel, setSel] = useState(-1)
   const [trashId, setTrashId] = useState<string | null>(null)
 
   const { data } = useData(
-    () => api['documents:list']({ q: debouncedQ, category, from: from || undefined, to: to || undefined, limit }),
-    [debouncedQ, category, from, to, limit]
+    () => api['documents:list']({ q: debouncedQ, category, status: status || undefined, from: from || undefined, to: to || undefined, limit }),
+    [debouncedQ, category, status, from, to, limit]
   )
 
   const items = data?.items ?? []
@@ -82,7 +85,7 @@ export function Documents() {
     localStorage.setItem('docView', v)
   }
 
-  const hasFilter = !!(q || category || from || to)
+  const hasFilter = !!(q || category || status || from || to)
 
   return (
     <>
@@ -108,6 +111,17 @@ export function Documents() {
           <CategorySelect categories={categories} value={category} onChange={(v) => setParam('category', v)} allowAll className="w-56" />
           <Input type="date" value={from} onChange={(e) => setParam('from', e.target.value)} className="w-40" title="Datum von" />
           <Input type="date" value={to} onChange={(e) => setParam('to', e.target.value)} className="w-40" title="Datum bis" />
+          <Select value={status || 'all'} onValueChange={(v) => setParam('status', v === 'all' ? '' : v)}>
+            <SelectTrigger className="w-40" title="Status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Alle Status</SelectItem>
+              <SelectItem value="review">Zu prüfen</SelectItem>
+              <SelectItem value="error">Fehler</SelectItem>
+              <SelectItem value="done">Fertig</SelectItem>
+            </SelectContent>
+          </Select>
           {hasFilter && (
             <Button variant="ghost" onClick={() => setParams({}, { replace: true })}>
               <X /> Zurücksetzen

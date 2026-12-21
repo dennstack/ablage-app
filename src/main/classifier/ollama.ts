@@ -15,6 +15,13 @@ const nullableNumber = z.union([z.number(), z.string()]).nullish().transform((v)
   return Number.isFinite(n) ? n : null
 })
 
+const MAX_NOTICE_DAYS = 3650
+/** Implausible values become null, so one bad field neither discards the result nor breaks date math. */
+const noticeDays = nullableNumber.catch(null).transform((v) => {
+  const days = v === null ? null : Math.ceil(v)
+  return days !== null && days >= 0 && days <= MAX_NOTICE_DAYS ? days : null
+})
+
 export const responseSchema = z.object({
   category_id: z.string(),
   confidence: z.number().min(0).max(1).catch(0),
@@ -28,7 +35,7 @@ export const responseSchema = z.object({
         type: z.string().catch('other'),
         due_date: nullableDate,
         amount: nullableNumber,
-        notice_days: z.number().int().nullish().transform((v) => v ?? null),
+        notice_days: noticeDays,
         description: z.string().nullish().transform((v) => v ?? '')
       })
     )
@@ -116,7 +123,13 @@ Antworte ausschließlich als JSON mit folgenden Feldern:
 - sender: Erkannter Absender/Firma – NUR wenn explizit im Text vorhanden, sonst null. Niemals raten oder erfinden.
 - doc_date: Datum des Dokuments im Format "2006-01-02" – NUR wenn explizit im Text vorhanden, sonst null. Niemals raten oder erfinden.
 - amount: Geldbetrag als Zahl – NUR wenn explizit im Text vorhanden, sonst null. Niemals raten oder erfinden.
-- deadlines: Array von Objekten mit {type, due_date, amount, notice_days, description}
+- deadlines: Fristen aus dem Text als Array von Objekten mit
+  - type: "zahlung", "kuendigung", "vertragsende" oder "frist"
+  - due_date: Fälligkeitsdatum im Format "2006-01-02", bei Kündigungen das Vertragsende
+  - amount: zu zahlender Betrag oder null
+  - notice_days: Kündigungsfrist in Tagen oder null
+  - description: kurze Beschreibung
+  Leeres Array, wenn keine Frist explizit genannt ist.
 
 Wichtig: Felder die nicht eindeutig aus dem Text hervorgehen MÜSSEN null sein. Keine Beispielwerte, keine Schätzungen.
 

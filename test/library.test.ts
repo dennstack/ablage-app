@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -95,5 +95,45 @@ describe('rebuild', () => {
     expect(result).toMatchObject({ restored: 1, missing: 1 })
     expect(freshDocs.get(present.id)?.title).toBe('Vorhanden')
     expect(new ReferenceRepo(fresh).listFolders()).toHaveLength(1)
+  })
+})
+
+describe('concurrent file changes', () => {
+  it('imports into a folder that is being pruned', async () => {
+    const src = join(root, 'in.txt')
+    await writeFile(src, 'x')
+    // the window is tiny, so start the import at varying points of the move
+    const importAfter = async (ticks: number, base: string): Promise<string> => {
+      for (let t = 0; t < ticks; t++) await new Promise((r) => setImmediate(r))
+      return lib.place(src, base, '.txt', false)
+    }
+    for (let i = 0; i < 300; i++) {
+      const old = await lib.place(src, `Dokumente/Sonstiges/ohne-datum/alt${i}`, '.txt', false)
+      const [moved, placed] = await Promise.all([
+        lib.relocate(old, `Dokumente/Rechnung/neu${i}`),
+        importAfter(i % 15, `Dokumente/Sonstiges/ohne-datum/import${i}`)
+      ])
+      expect(await lib.fileExists(moved)).toBe(true)
+      expect(await lib.fileExists(placed)).toBe(true)
+      await lib.deleteFile(placed)
+    }
+  })
+
+  it('never lets two moves claim the same name', async () => {
+    const sources = Array.from({ length: 10 }, (_, i) => join(root, `quelle${i}.txt`))
+    await Promise.all(sources.map((f, i) => writeFile(f, `inhalt ${i}`)))
+    const placed = await Promise.all(sources.map((f) => lib.place(f, 'Dokumente/gleich', '.txt', true)))
+    expect(new Set(placed).size).toBe(10)
+    const contents = await Promise.all(placed.map((rel) => readFile(lib.abs(rel), 'utf8')))
+    expect(contents.sort()).toEqual(sources.map((_, i) => `inhalt ${i}`))
+  })
+
+  it('continues after a failed move', async () => {
+    const src = join(root, 'in.txt')
+    await writeFile(src, 'x')
+    const failing = lib.place(join(root, 'fehlt.txt'), 'Dokumente/a', '.txt', true)
+    const working = lib.place(src, 'Dokumente/b', '.txt', true)
+    await expect(failing).rejects.toThrow('ENOENT')
+    expect(await working).toBe('Dokumente/b.txt')
   })
 })
