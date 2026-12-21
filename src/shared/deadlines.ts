@@ -1,4 +1,24 @@
-import type { Deadline } from './types'
+import type { Deadline, DeadlineFields } from './types'
+
+export const MAX_NOTICE_DAYS = 3650
+
+export const deadlineTypes: Record<string, string> = {
+  zahlung: 'Zahlung',
+  kuendigung: 'Kündigung',
+  vertragsende: 'Vertragsende',
+  frist: 'Frist'
+}
+
+export function deadlineTypeLabel(type: string): string {
+  return deadlineTypes[type] ?? type
+}
+
+/** Applies user input; without `before` it creates a new deadline. */
+export function editDeadline(before: Deadline | null, fields: DeadlineFields): Deadline {
+  if (!before) return { id: crypto.randomUUID(), ...fields, done: false, manual: true }
+  const origin = before.manual ? before.origin : { type: before.type, due_date: before.due_date }
+  return { ...before, ...fields, manual: true, ...(origin && { origin }) }
+}
 
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`)

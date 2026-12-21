@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { useCategories, useData } from '@/lib/hooks'
-import { localToday } from '@shared/deadlines'
+import { deadlineTypeLabel, localToday } from '@shared/deadlines'
 import { formatAmount, formatDate } from '@/lib/format'
 import { pickAndImport } from '@/lib/import'
 
@@ -89,7 +89,7 @@ function Deadlines({ items }: { items: UpcomingDeadline[] }) {
                 {formatDate(d.action_date)}
               </span>
               <span className="min-w-0 flex-1 truncate">
-                {d.description || d.type}
+                {d.description || deadlineTypeLabel(d.type)}
                 <span className="text-muted-foreground"> · {d.document_title}</span>
               </span>
               {d.notice_days ? <span className="shrink-0 text-xs text-muted-foreground">Kündigung, Ende {formatDate(d.due_date)}</span> : null}

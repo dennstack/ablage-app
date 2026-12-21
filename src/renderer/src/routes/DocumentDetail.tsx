@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, Check, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
-import type { Deadline, Document, DocumentPatch } from '@shared/types'
+import { ArrowLeft, Check, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { amountInput, parseAmount } from '@shared/amount'
+import type { Document, DocumentPatch } from '@shared/types'
 import { CategorySelect } from '@/components/CategorySelect'
 import { ConfirmTrash } from '@/components/ConfirmTrash'
+import { DeadlineCard } from '@/components/DeadlineCard'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,8 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, errorMessage } from '@/lib/api'
-import { actionDate, localToday } from '@shared/deadlines'
-import { formatAmount, formatDate, formatDateTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import { useCategories, useData } from '@/lib/hooks'
 import { useHotkeys } from '@/lib/hotkeys'
 
@@ -31,19 +32,17 @@ function toForm(d: Document): FormState {
     category_id: d.category_id,
     sender: d.sender ?? '',
     doc_date: d.doc_date ?? '',
-    amount: d.amount === null ? '' : String(d.amount).replace('.', ',')
+    amount: amountInput(d.amount)
   }
 }
 
 function toPatch(f: FormState): DocumentPatch {
-  const amount = f.amount.trim() ? Number(f.amount.replace(/\./g, '').replace(',', '.')) : null
-  if (amount !== null && !Number.isFinite(amount)) throw new Error('Ungültiger Betrag')
   return {
     title: f.title.trim(),
     category_id: f.category_id,
     sender: f.sender.trim() || null,
     doc_date: f.doc_date || null,
-    amount
+    amount: parseAmount(f.amount)
   }
 }
 
@@ -53,7 +52,7 @@ export function DocumentDetail() {
   const location = useLocation()
   const titleRef = useRef<HTMLInputElement>(null)
   const { categories } = useCategories()
-  const { data: doc, loading } = useData(() => api['documents:get'](id), [id])
+  const { data: doc, loading, reload } = useData(() => api['documents:get'](id), [id])
   const [form, setForm] = useState<FormState | null>(null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -225,23 +224,15 @@ export function DocumentDetail() {
             </Card>
           )}
 
-          {doc.deadlines.length > 0 && (
-            <Card className="gap-3 py-4">
-              <CardHeader className="px-4">
-                <CardTitle>Fristen</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 px-4">
-                {doc.deadlines.map((d) => (
-                  <DeadlineRow
-                    key={d.id}
-                    deadline={d}
-                    onToggle={run(() => api['documents:update'](id, { deadlines: doc.deadlines.map((x) => (x.id === d.id ? { ...x, done: !x.done } : x)) }), d.done ? 'Wieder offen' : 'Erledigt')}
-                    onRemove={run(() => api['documents:update'](id, { deadlines: doc.deadlines.filter((x) => x.id !== d.id) }), 'Frist entfernt')}
-                  />
-                ))}
-              </CardContent>
-            </Card>
-          )}
+          <DeadlineCard
+            key={id}
+            deadlines={doc.deadlines}
+            onSave={async (deadlines) => {
+              await api['documents:update'](id, { deadlines })
+              // the change event is delayed; the next edit must not start from the old list
+              await reload()
+            }}
+          />
 
           {doc.status === 'error' && doc.status_message && (
             <Card className="gap-2 border-destructive/40 py-4">
@@ -305,29 +296,5 @@ function Collapsible({ title, children }: { title: string; children: React.React
       <summary className="cursor-pointer text-sm font-medium select-none">{title}</summary>
       <div className="mt-3">{children}</div>
     </details>
-  )
-}
-
-function DeadlineRow({ deadline: d, onToggle, onRemove }: { deadline: Deadline; onToggle: () => void; onRemove: () => void }) {
-  const actBy = actionDate(d)
-  const overdue = !d.done && !!actBy && actBy < localToday()
-  return (
-    <div className="flex items-start gap-2 text-sm">
-      <input type="checkbox" checked={d.done} onChange={onToggle} className="mt-1 size-4 accent-primary" title="Erledigt" />
-      <div className={`min-w-0 flex-1 ${d.done ? 'text-muted-foreground line-through' : ''}`}>
-        <div className="flex gap-2">
-          <span className={`tabular-nums ${overdue ? 'font-medium text-destructive' : ''}`}>{formatDate(d.due_date)}</span>
-          <span className="truncate">{d.description || d.type}</span>
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {[d.type, d.notice_days ? `${d.notice_days} Tage Kündigungsfrist${actBy ? `, kündigen bis ${formatDate(actBy)}` : ''}` : null, d.amount !== null ? formatAmount(d.amount) : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </div>
-      </div>
-      <Button variant="ghost" size="icon" className="size-7" onClick={onRemove} title="Frist entfernen">
-        <X />
-      </Button>
-    </div>
   )
 }

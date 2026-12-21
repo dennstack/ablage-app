@@ -189,7 +189,8 @@ export class Pipeline {
         relative_path: rel,
         classifier_source: result.source,
         classifier_response: JSON.stringify(result, null, 2),
-        deadlines: mergeDeadlines(doc.deadlines, result.deadlines),
+        // read again: the user may have edited deadlines while the model was running
+        deadlines: mergeDeadlines(this.d.docs.get(id)?.deadlines ?? [], result.deadlines),
         status: review ? 'review' : 'done',
         status_message: review
       })
