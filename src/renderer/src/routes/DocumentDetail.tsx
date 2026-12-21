@@ -12,7 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, errorMessage } from '@/lib/api'
-import { formatAmount, formatDate, formatDateTime, localToday } from '@/lib/format'
+import { actionDate, localToday } from '@shared/deadlines'
+import { formatAmount, formatDate, formatDateTime } from '@/lib/format'
 import { useCategories, useData } from '@/lib/hooks'
 import { useHotkeys } from '@/lib/hotkeys'
 
@@ -308,7 +309,8 @@ function Collapsible({ title, children }: { title: string; children: React.React
 }
 
 function DeadlineRow({ deadline: d, onToggle, onRemove }: { deadline: Deadline; onToggle: () => void; onRemove: () => void }) {
-  const overdue = !d.done && !!d.due_date && d.due_date < localToday()
+  const actBy = actionDate(d)
+  const overdue = !d.done && !!actBy && actBy < localToday()
   return (
     <div className="flex items-start gap-2 text-sm">
       <input type="checkbox" checked={d.done} onChange={onToggle} className="mt-1 size-4 accent-primary" title="Erledigt" />
@@ -318,7 +320,7 @@ function DeadlineRow({ deadline: d, onToggle, onRemove }: { deadline: Deadline; 
           <span className="truncate">{d.description || d.type}</span>
         </div>
         <div className="text-xs text-muted-foreground">
-          {[d.type, d.notice_days ? `${d.notice_days} Tage Kündigungsfrist` : null, d.amount !== null ? formatAmount(d.amount) : null]
+          {[d.type, d.notice_days ? `${d.notice_days} Tage Kündigungsfrist${actBy ? `, kündigen bis ${formatDate(actBy)}` : ''}` : null, d.amount !== null ? formatAmount(d.amount) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>

@@ -9,7 +9,7 @@ import { transaction } from './db'
 import { REFERENCES_SYNC_KEY } from './pipeline/pipeline'
 import { checkOllama, OLLAMA_DOWNLOAD_URL, testModels } from './classifier/health'
 import { rebuildFromLibrary } from './library/rebuild'
-import { addDays, localToday } from './deadlines'
+import { addDays, localToday } from '@shared/deadlines'
 import { generateCode } from './lib/naming'
 import { ScanService } from './scan/scanner'
 import { RELEASES_URL, type Updater } from './updater'
@@ -34,7 +34,7 @@ const documentPatch = z
         type: z.string(),
         due_date: dateOrNull,
         amount: z.number().finite().nullable(),
-        notice_days: z.number().int().min(0).nullable(),
+        notice_days: z.number().int().min(0).max(3650).nullable(),
         description: z.string(),
         done: z.boolean()
       })

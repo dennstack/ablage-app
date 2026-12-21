@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 import type { Deadline, Document, DocumentListItem, DocumentPage, DocumentQuery, UpcomingDeadline } from '@shared/types'
-import { actionDate } from '../deadlines'
+import { actionDate } from '@shared/deadlines'
 import { type Db, now } from './index'
 
 const listColumns = `d.id, d.title, d.category_id, d.status, d.status_message, d.ocr_source, d.relative_path,

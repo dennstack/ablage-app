@@ -53,3 +53,29 @@ describe('Ollama response', () => {
     expect(p).toContain('  - rechnung_telko (Telekommunikation)')
   })
 })
+
+describe('notice_days', () => {
+  it.each([
+    [30, 30],
+    ['30', 30],
+    [14.5, 15],
+    [0, 0],
+    [3650, 3650],
+    [3651, null],
+    [999999999, null],
+    [-14, null],
+    ['drei Monate', null],
+    [true, null],
+    [undefined, null]
+  ])('reads %s as %s and keeps the classification', (input, expected) => {
+    const parsed = parseResponse(
+      JSON.stringify({
+        category_id: 'rechnung',
+        confidence: 0.9,
+        deadlines: [{ type: 'kuendigung', due_date: '2026-12-31', notice_days: input, description: 'x' }]
+      })
+    )
+    expect(parsed.category_id).toBe('rechnung')
+    expect(parsed.deadlines).toEqual([{ type: 'kuendigung', due_date: '2026-12-31', amount: null, notice_days: expected, description: 'x' }])
+  })
+})

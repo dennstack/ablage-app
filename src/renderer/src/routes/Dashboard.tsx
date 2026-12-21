@@ -9,7 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { useCategories, useData } from '@/lib/hooks'
-import { formatAmount, formatDate, localToday } from '@/lib/format'
+import { localToday } from '@shared/deadlines'
+import { formatAmount, formatDate } from '@/lib/format'
 import { pickAndImport } from '@/lib/import'
 
 export function Dashboard() {
