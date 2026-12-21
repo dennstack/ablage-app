@@ -25,7 +25,19 @@ export interface Sidecar {
  * document. All paths handed around are relative with `/` separators.
  */
 export class Library {
+  private tail: Promise<unknown> = Promise.resolve()
+
   constructor(readonly root: string) {}
+
+  /**
+   * Runs moves one at a time: otherwise pruning removes a folder another move
+   * just created, or two files claim the same free name. Not reentrant.
+   */
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(fn)
+    this.tail = run.catch(() => undefined)
+    return run
+  }
 
   abs(relative: string): string {
     return join(this.root, ...relative.split('/'))
@@ -50,40 +62,48 @@ export class Library {
   }
 
   /** Copies or moves an external file into the library. */
-  async place(src: string, targetBase: string, ext: string, move: boolean): Promise<string> {
-    const rel = await this.freePath(targetBase, ext)
-    const dest = this.abs(rel)
-    await mkdir(dirname(dest), { recursive: true })
-    if (move) await moveFile(src, dest)
-    else await copyFile(src, dest, constants.COPYFILE_EXCL)
-    return rel
+  place(src: string, targetBase: string, ext: string, move: boolean): Promise<string> {
+    return this.serial(async () => {
+      const rel = await this.freePath(targetBase, ext)
+      const dest = this.abs(rel)
+      await mkdir(dirname(dest), { recursive: true })
+      if (move) await moveFile(src, dest)
+      else await copyFile(src, dest, constants.COPYFILE_EXCL)
+      return rel
+    })
   }
 
   /** Moves a library file to a new base path; returns the (possibly unchanged) relative path. */
-  async relocate(currentRel: string, targetBase: string): Promise<string> {
-    const ext = posix.extname(currentRel)
-    if (stripExt(currentRel) === targetBase) return currentRel
-    const rel = await this.freePath(targetBase, ext, currentRel)
-    if (rel === currentRel) return currentRel
-    const dest = this.abs(rel)
-    await mkdir(dirname(dest), { recursive: true })
-    await moveFile(this.abs(currentRel), dest)
-    await this.pruneEmptyDirs(posix.dirname(currentRel))
-    return rel
+  relocate(currentRel: string, targetBase: string): Promise<string> {
+    return this.serial(async () => {
+      const ext = posix.extname(currentRel)
+      if (stripExt(currentRel) === targetBase) return currentRel
+      const rel = await this.freePath(targetBase, ext, currentRel)
+      if (rel === currentRel) return currentRel
+      const dest = this.abs(rel)
+      await mkdir(dirname(dest), { recursive: true })
+      await moveFile(this.abs(currentRel), dest)
+      await this.pruneEmptyDirs(posix.dirname(currentRel))
+      return rel
+    })
   }
 
-  async moveToTrash(currentRel: string, id: string): Promise<string> {
-    const rel = `${DIRS.trash}/${id}${posix.extname(currentRel)}`
-    await moveFile(this.abs(currentRel), this.abs(rel))
-    await this.pruneEmptyDirs(posix.dirname(currentRel))
-    return rel
+  moveToTrash(currentRel: string, id: string): Promise<string> {
+    return this.serial(async () => {
+      const rel = `${DIRS.trash}/${id}${posix.extname(currentRel)}`
+      await moveFile(this.abs(currentRel), this.abs(rel))
+      await this.pruneEmptyDirs(posix.dirname(currentRel))
+      return rel
+    })
   }
 
-  async moveInboxFile(absPath: string, targetDir: string): Promise<void> {
-    const name = absPath.split(/[/\\]/).pop()!
-    const ext = extname(name)
-    const rel = await this.freePath(`${targetDir}/${name.slice(0, name.length - ext.length)}`, ext)
-    await moveFile(absPath, this.abs(rel))
+  moveInboxFile(absPath: string, targetDir: string): Promise<void> {
+    return this.serial(async () => {
+      const name = absPath.split(/[/\\]/).pop()!
+      const ext = extname(name)
+      const rel = await this.freePath(`${targetDir}/${name.slice(0, name.length - ext.length)}`, ext)
+      await moveFile(absPath, this.abs(rel))
+    })
   }
 
   async deleteFile(rel: string): Promise<void> {
