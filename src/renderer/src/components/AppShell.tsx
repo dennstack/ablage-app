@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Button className="w-full justify-start" onClick={() => void pickAndImport()}>
             <Plus /> Importieren
           </Button>
-          <Button variant="outline" className="mt-2 w-full justify-start" onClick={() => setScan(true)}>
+          <Button variant="outline" className="mt-2 w-full justify-start border-white/20 bg-sidebar-accent text-sidebar-accent-foreground hover:bg-white/20 hover:text-sidebar-accent-foreground" onClick={() => setScan(true)}>
             <ScanLine /> Scannen
           </Button>
           <UpdateReadyButton />

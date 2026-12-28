@@ -115,7 +115,7 @@ export function UpdateReadyButton() {
   const state = useUpdateState()
   if (state?.phase !== 'ready') return null
   return (
-    <Button variant="outline" className="mt-2 w-full justify-start" title={`Version ${state.version} installieren`} onClick={install}>
+    <Button variant="outline" className="mt-2 w-full justify-start border-white/20 bg-sidebar-accent text-sidebar-accent-foreground hover:bg-white/20 hover:text-sidebar-accent-foreground" title={`Version ${state.version} installieren`} onClick={install}>
       <RotateCw /> Update installieren
     </Button>
   )
