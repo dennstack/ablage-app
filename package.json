@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "pdf-lib": "^1.17.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

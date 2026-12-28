@@ -137,6 +137,7 @@ export function registerIpc(
   const scanner = new ScanService({
     saved: () => ctx.settings.get().scanDevice,
     importFile: (path) => ctx.pipeline.importFile(path, false),
+    appendPdf: (id, pdf) => ctx.pipeline.appendPdf(id, pdf),
     onProgress: (pages) => getWindow()?.webContents.send('scan:progress', { pages }),
     preview: (jpeg) => nativeImage.createFromBuffer(jpeg).resize({ width: 240 }).toDataURL()
   })
@@ -245,6 +246,10 @@ export function registerIpc(
     if (doc) await shell.openPath(ctx.library().abs(doc.relative_path))
   })
   handle('documents:words', (id) => ctx.pipeline.words(z.string().parse(id)))
+  handle('documents:merge', (id, otherId, position) =>
+    ctx.pipeline.merge(z.string().parse(id), z.string().parse(otherId), z.enum(['before', 'after']).parse(position))
+  )
+  handle('documents:isSigned', (id) => ctx.pipeline.isSigned(z.string().parse(id)))
   handle('documents:pickAndImport', async () => {
     ctx.library()
     const win = getWindow()
@@ -316,9 +321,9 @@ export function registerIpc(
   handle('scan:pages', () => scanner.pages())
   handle('scan:removePage', (id) => scanner.removePage(z.string().parse(id)))
   handle('scan:movePage', (id, delta) => scanner.movePage(z.string().parse(id), z.number().int().parse(delta)))
-  handle('scan:finish', () => {
+  handle('scan:finish', (appendTo) => {
     ctx.library()
-    return scanner.finish()
+    return scanner.finish(z.string().optional().parse(appendTo))
   })
   handle('scan:discard', () => scanner.discard())
   handle('references:generateCode', () => {

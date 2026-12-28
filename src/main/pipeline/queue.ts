@@ -16,6 +16,10 @@ export class SerialQueue {
     })
   }
 
+  has(key: string): boolean {
+    return this.queued.has(key)
+  }
+
   idle(): Promise<void> {
     return this.tail
   }

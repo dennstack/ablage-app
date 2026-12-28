@@ -208,6 +208,7 @@ describe('ScanService', () => {
         pdf = readFileSync(path, 'latin1')
         return result
       },
+      appendPdf: async () => {},
       onProgress: () => {},
       preview: () => 'data:'
     })

@@ -3,8 +3,9 @@ import m001 from './migrations/001_init.sql?raw'
 import m002 from './migrations/002_pending_sync.sql?raw'
 import m003 from './migrations/003_deadlines.sql?raw'
 import m004 from './migrations/004_word_boxes.sql?raw'
+import m005 from './migrations/005_text_refresh.sql?raw'
 
-const migrations = [m001, m002, m003, m004]
+const migrations = [m001, m002, m003, m004, m005]
 
 export type Db = DatabaseSync
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, copyFile, mkdir, readdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, posix } from 'node:path'
@@ -84,6 +85,23 @@ export class Library {
       await mkdir(dirname(dest), { recursive: true })
       await moveFile(this.abs(currentRel), dest)
       await this.pruneEmptyDirs(posix.dirname(currentRel))
+      return rel
+    })
+  }
+
+  /** Writes new content for a document. A changed extension yields a new path and keeps the old file. */
+  replace(currentRel: string, data: Uint8Array, ext: string): Promise<string> {
+    return this.serial(async () => {
+      const same = posix.extname(currentRel).toLowerCase() === ext
+      const rel = same ? currentRel : await this.freePath(stripExt(currentRel), ext)
+      const tmp = this.abs(`.ablage/${randomUUID()}.tmp`)
+      try {
+        await writeFile(tmp, data)
+        await rename(tmp, this.abs(rel))
+      } catch (err) {
+        await rm(tmp, { force: true })
+        throw err
+      }
       return rel
     })
   }

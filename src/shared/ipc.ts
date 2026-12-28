@@ -13,6 +13,7 @@ import type {
   ImportResult,
   ModelTestResult,
   OllamaStatus,
+  PagePosition,
   PhysicalFolder,
   PhysicalFolderWithCount,
   PhysicalReference,
@@ -62,6 +63,10 @@ export interface AblageApi {
   'documents:openExternal'(id: string): void
   /** Word positions per page of a scan; recognized on first use. */
   'documents:words'(id: string): WordBox[][]
+  /** Adds the pages of `otherId` to `id` and moves `otherId` to the trash. */
+  'documents:merge'(id: string, otherId: string, position: PagePosition): void
+  /** Adding pages would invalidate a digital signature. */
+  'documents:isSigned'(id: string): boolean
   'documents:pickAndImport'(): ImportResult[]
   'documents:importPaths'(paths: string[]): ImportResult[]
   'documents:suggestions'(prefix: string): string[]
@@ -89,8 +94,8 @@ export interface AblageApi {
   'scan:pages'(): ScanPage[]
   'scan:removePage'(id: string): ScanPage[]
   'scan:movePage'(id: string, delta: number): ScanPage[]
-  /** Imports the pending pages as one PDF. */
-  'scan:finish'(): ImportResult
+  /** Imports the pending pages as one PDF, or appends them to an existing document. */
+  'scan:finish'(appendTo?: string): ImportResult
   'scan:discard'(): void
 }
 
@@ -120,6 +125,8 @@ export const channels: Channel[] = [
   'documents:showInFolder',
   'documents:openExternal',
   'documents:words',
+  'documents:merge',
+  'documents:isSigned',
   'documents:pickAndImport',
   'documents:importPaths',
   'documents:suggestions',
@@ -174,9 +181,10 @@ export interface WorkerRequest {
   jobId: string
   kind: 'pdf' | 'image'
   data: Uint8Array
-  /** Render pages to PNG for vision OCR. */
-  renderPages: boolean
-  maxPages: number
+  /** Return only these pages (from 1), rendered to PNG for vision OCR. */
+  renderPages?: number[]
+  /** Only re-encode the image as JPEG. */
+  toJpeg?: boolean
   /** Only recognize word positions. */
   words?: boolean
 }
@@ -184,6 +192,9 @@ export interface WorkerRequest {
 export interface WorkerPage {
   text: string
   png?: Uint8Array
+  jpeg?: Uint8Array
+  /** Hardly any text, but an image covers most of the page. */
+  scanned?: boolean
   words?: WordBox[]
 }
 

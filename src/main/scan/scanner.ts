@@ -13,6 +13,7 @@ const WIA_CAPS: ScanCapabilities = { platen: true, adf: true, duplex: true, colo
 export interface ScanServiceDeps {
   saved: () => ScanDevice | null
   importFile: (path: string) => Promise<ImportResult>
+  appendPdf: (documentId: string, pdf: Buffer) => Promise<void>
   onProgress: (pages: number) => void
   /** Small data URL for the dialog; injected to keep Electron out of tests. */
   preview: (jpeg: Buffer) => string
@@ -97,9 +98,14 @@ export class ScanService {
     if (!this.busy) this.pending = []
   }
 
-  finish(): Promise<ImportResult> {
+  finish(appendTo?: string): Promise<ImportResult> {
     return this.exclusive(async () => {
       if (!this.pending.length) throw new Error('Keine Seiten gescannt')
+      if (appendTo) {
+        await this.d.appendPdf(appendTo, jpegsToPdf(this.pending))
+        this.pending = []
+        return { file: 'Scan', status: 'queued', id: appendTo }
+      }
       const dir = await mkdtemp(join(tmpdir(), 'ablage-scan-'))
       try {
         const file = join(dir, `Scan ${stamp(new Date())}.pdf`)

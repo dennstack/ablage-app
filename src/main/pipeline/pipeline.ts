@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
-import type { CategorySaveResult, Document, DocumentPatch, ImportResult, Settings } from '@shared/types'
+import type { CategorySaveResult, Deadline, Document, DocumentPatch, ImportResult, PagePosition, Settings } from '@shared/types'
 import type { WordBox } from '@shared/find'
 import type { Categories } from '../categories'
 import type { ClassificationResult, Classifier } from '../classifier/types'
@@ -9,6 +9,7 @@ import type { DocumentRepo } from '../db/documents'
 import { now } from '../db'
 import { mergeDeadlines } from '../deadlines'
 import { DIRS, type Library } from '../library/library'
+import { isSignedPdf, mergeToPdf, type MergePart } from '../library/merge'
 import { renderTemplate, stripExtension } from '../lib/naming'
 import { extractText, fileKind, mimeFor } from '../ocr/extract'
 import type { WorkerBridge } from '../ocr/workerBridge'
@@ -44,6 +45,7 @@ export class Pipeline {
   private queue = new SerialQueue()
   private gate = new Gate()
   private stopping = false
+  private merges: Promise<unknown> = Promise.resolve()
   private wordJobs = new Map<string, Promise<WordBox[][]>>()
 
   constructor(private d: PipelineDeps) {}
@@ -118,7 +120,10 @@ export class Pipeline {
   }
 
   enqueue(id: string, mode: 'full' | 'classify'): void {
-    this.queue.push(`${mode}:${id}`, () => this.gate.shared(() => this.process(id, mode)))
+    this.queue.push(`${mode}:${id}`, async () => {
+      await this.merges
+      await this.gate.shared(() => this.process(id, mode))
+    })
   }
 
   /** Resolves once every queued job has run. */
@@ -163,6 +168,15 @@ export class Pipeline {
         )
         text = extracted.text
         doc = this.d.docs.update(id, { ocr_text: text || null, ocr_source: extracted.source })
+
+        const restored = this.d.docs.textRefresh(id)
+        if (restored) {
+          doc = this.d.docs.update(id, restored)
+          this.d.docs.clearTextRefresh(id)
+          await library.writeSidecar(doc)
+          this.d.notify(id)
+          return
+        }
       }
 
       if (!text.trim()) {
@@ -231,7 +245,7 @@ export class Pipeline {
       return { data: new Uint8Array(await readFile(this.d.library().abs(path))), kind: fileKind(extname(path)) }
     })
     if (kind === 'other') return []
-    const { pages } = await this.d.worker.run({ kind, data, renderPages: false, maxPages: 0, words: true }, WORDS_TIMEOUT_MS)
+    const { pages } = await this.d.worker.run({ kind, data, words: true }, WORDS_TIMEOUT_MS)
     const words = pages.map((p) => p.words ?? [])
     // purged or shut down in the meantime
     if (!this.stopping && this.d.docs.get(id)) this.d.docs.saveWordBoxes(hash, words)
@@ -268,6 +282,78 @@ export class Pipeline {
       this.d.notify(id)
       return doc
     })
+  }
+
+  /** Adds the pages of another document, which then moves to the trash. */
+  merge(id: string, otherId: string, position: PagePosition): Promise<void> {
+    return this.serialMerge(async () => {
+      if (id === otherId) throw new Error('Ein Dokument kann nicht mit sich selbst zusammengeführt werden')
+      const other = this.mergeable(otherId)
+      await this.addPages(id, await this.part(other), position, other.deadlines)
+      await this.doTrash(otherId).catch((err: Error) => {
+        throw new Error(`Seiten übernommen, aber „${other.title}“ konnte nicht in den Papierkorb verschoben werden: ${err.message}`)
+      })
+    })
+  }
+
+  appendPdf(id: string, data: Uint8Array): Promise<void> {
+    return this.serialMerge(() => this.addPages(id, { title: 'Scan', data, ext: '.pdf' }, 'after', []))
+  }
+
+  async isSigned(id: string): Promise<boolean> {
+    const doc = this.d.docs.get(id)
+    if (!doc || doc.mime_type !== 'application/pdf') return false
+    return isSignedPdf(await readFile(this.d.library().abs(doc.relative_path)))
+  }
+
+  private serialMerge(fn: () => Promise<void>): Promise<void> {
+    const run = this.merges.then(() => this.gate.shared(fn))
+    this.merges = run.catch(() => undefined)
+    return run
+  }
+
+  private mergeable(id: string): Document {
+    const doc = this.d.docs.get(id)
+    if (!doc || doc.deleted_at) throw new Error('Dokument nicht gefunden')
+    const queued = this.queue.has(`full:${id}`) || this.queue.has(`classify:${id}`)
+    if (queued || doc.status === 'pending' || doc.status === 'processing') throw new Error(`„${doc.title}“ wird noch verarbeitet`)
+    return doc
+  }
+
+  private async part(doc: Document): Promise<MergePart> {
+    return { title: doc.title, data: await readFile(this.d.library().abs(doc.relative_path)), ext: extname(doc.relative_path) }
+  }
+
+  /** Keeps the metadata; only the text is recognized again. */
+  private async addPages(id: string, added: MergePart, position: PagePosition, deadlines: Deadline[]): Promise<void> {
+    const library = this.d.library()
+    const before = this.mergeable(id)
+    const data = await mergeToPdf(await this.part(before), added, position, async (image) => {
+      const { pages } = await this.d.worker.run({ kind: 'image', data: image, toJpeg: true })
+      if (!pages[0]?.jpeg) throw new Error('Bild konnte nicht umgewandelt werden')
+      return pages[0].jpeg
+    })
+
+    const current = this.mergeable(id)
+    const rel = await library.replace(current.relative_path, data, '.pdf')
+    // a document that failed before it was classified still needs the full run
+    if (current.status !== 'error') this.d.docs.markTextRefresh(id, { status: current.status, status_message: current.status_message })
+    const known = new Set(current.deadlines.map((x) => `${x.type}|${x.due_date}`))
+    const doc = this.d.docs.update(id, {
+      relative_path: rel,
+      mime_type: mimeFor('.pdf'),
+      file_hash: createHash('sha256').update(data).digest('hex'),
+      deadlines: [...current.deadlines, ...deadlines.filter((x) => !known.has(`${x.type}|${x.due_date}`)).map((x) => ({ ...x, id: randomUUID() }))],
+      status: 'pending',
+      status_message: null
+    })
+    this.d.docs.removeWordBoxes(current.file_hash)
+    await library.writeSidecar(doc).catch(() => this.d.docs.markPending([id]))
+    if (rel !== current.relative_path) {
+      await library.deleteFile(current.relative_path).catch((err) => console.error('removing the replaced file failed:', err))
+    }
+    this.d.notify(id)
+    this.enqueue(id, 'full')
   }
 
   /** Blocks all file and document changes while `fn` runs. */
@@ -340,15 +426,17 @@ export class Pipeline {
   }
 
   trash(id: string): Promise<void> {
-    return this.gate.shared(async () => {
-      const doc = this.d.docs.get(id)
-      if (!doc || doc.deleted_at) return
-      const library = this.d.library()
-      const rel = await library.moveToTrash(doc.relative_path, id)
-      const updated = this.d.docs.update(id, { relative_path: rel, deleted_at: now() })
-      await library.writeSidecar(updated)
-      this.d.notify(id)
-    })
+    return this.gate.shared(() => this.doTrash(id))
+  }
+
+  private async doTrash(id: string): Promise<void> {
+    const doc = this.d.docs.get(id)
+    if (!doc || doc.deleted_at) return
+    const library = this.d.library()
+    const rel = await library.moveToTrash(doc.relative_path, id)
+    const updated = this.d.docs.update(id, { relative_path: rel, deleted_at: now() })
+    await library.writeSidecar(updated)
+    this.d.notify(id)
   }
 
   restore(id: string): Promise<void> {

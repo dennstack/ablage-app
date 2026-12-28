@@ -14,6 +14,8 @@ const docColumns = [
   'classifier_response', 'deadlines', 'created_at', 'updated_at', 'deleted_at'
 ] as const
 
+type RestoredStatus = Pick<Document, 'status' | 'status_message'>
+
 type DocumentRow = Omit<Document, 'deadlines'> & { deadlines: string }
 
 function toSql(column: string, value: unknown): SQLInputValue {
@@ -75,6 +77,21 @@ export class DocumentRepo {
 
   remove(id: string): void {
     this.db.prepare('DELETE FROM documents WHERE id = ?').run(id)
+    this.clearTextRefresh(id)
+  }
+
+  /** Remembers the status to restore once the text is renewed; an earlier entry wins. */
+  markTextRefresh(id: string, before: RestoredStatus): void {
+    this.db.prepare('INSERT OR IGNORE INTO text_refresh (id, status, status_message) VALUES (?, ?, ?)').run(id, before.status, before.status_message)
+  }
+
+  textRefresh(id: string): RestoredStatus | null {
+    const row = this.db.prepare('SELECT status, status_message FROM text_refresh WHERE id = ?').get(id)
+    return row ? ({ ...row } as unknown as RestoredStatus) : null
+  }
+
+  clearTextRefresh(id: string): void {
+    this.db.prepare('DELETE FROM text_refresh WHERE id = ?').run(id)
   }
 
   /** Words per page, or null if they were never recognized. */

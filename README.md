@@ -52,6 +52,7 @@ Läuft Ollama auf einem anderen Gerät, gehen Dokumentinhalte unverschlüsselt p
 - **Fristen** – Zahlungs- und Kündigungsfristen werden erkannt, die Übersicht zeigt, was in 30 Tagen fällig ist. Eigene Fristen kannst du ergänzen und erkannte bearbeiten.
 - **Zu prüfen** – unsichere Einordnungen werden markiert, bis du sie bestätigst. Die Schwelle stellst du in den Einstellungen ein.
 - **Scannen aus der App** – Netzwerkscanner per eSCL (AirScan), unter Windows zusätzlich jeder WIA-Scanner. Mehrere Seiten werden zu einem PDF zusammengefasst.
+- **Seiten ergänzen** – Seiten zu einem vorhandenen Dokument hinzuscannen oder zwei Dokumente (PDF, Bild) zusammenführen. Metadaten bleiben erhalten.
 - **Überwachter Eingang** – neue Dateien werden erkannt, auch auf SMB-Freigaben. Duplikate werden aussortiert.
 - **Eigene Kategorien** – in den Einstellungen editierbar. Umbenennen einer Hauptkategorie verschiebt die Dateien sofort.
 - **Physische Referenzen** – Ordner- und Dokument-Code für Papier, das im Ordner bleibt.

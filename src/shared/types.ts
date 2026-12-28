@@ -156,6 +156,9 @@ export interface Settings {
   scanOptions: ScanOptions
 }
 
+/** Where added pages go relative to the existing ones. */
+export type PagePosition = 'before' | 'after'
+
 export type ScanKind = 'escl' | 'wia'
 
 export interface ScanDevice {

@@ -9,12 +9,23 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, errorMessage, onEvent } from '@/lib/api'
 import { reportImport } from '@/lib/import'
+import { SignatureWarning } from './SignatureWarning'
 
 type Source = 'platen' | 'adf' | 'adf-duplex'
 
 const sourceOf = (o: ScanOptions): Source => (o.source === 'platen' ? 'platen' : o.duplex ? 'adf-duplex' : 'adf')
 
-export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ScanDialog({
+  open,
+  onOpenChange,
+  appendTo
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Adds the pages to this document instead of importing a new one. */
+  appendTo?: { id: string; title: string }
+}) {
+  const failed = appendTo ? 'Hinzufügen fehlgeschlagen' : 'Import fehlgeschlagen'
   const [devices, setDevices] = useState<ScanDevice[]>([])
   const [searching, setSearching] = useState(false)
   const [deviceId, setDeviceId] = useState<string>('')
@@ -109,16 +120,17 @@ export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange
     setFinishing(true)
     setError(null)
     try {
-      const result = await api['scan:finish']()
+      const result = await api['scan:finish'](appendTo?.id)
       if (result.status === 'error') {
-        setError(`Import fehlgeschlagen: ${result.error ?? 'unbekannter Fehler'}`)
+        setError(`${failed}: ${result.error ?? 'unbekannter Fehler'}`)
         return
       }
-      reportImport([result])
+      if (appendTo) toast.success('Seiten hinzugefügt', { description: 'Texterkennung läuft im Hintergrund' })
+      else reportImport([result])
       setPages([])
       onOpenChange(false)
     } catch (err) {
-      setError(`Import fehlgeschlagen: ${errorMessage(err)}`)
+      setError(`${failed}: ${errorMessage(err)}`)
     } finally {
       setFinishing(false)
     }
@@ -135,7 +147,7 @@ export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange
 
   const close = (v: boolean): void => {
     if (busy) return
-    if (!v && pages.length) toast.info(`${pages.length} gescannte Seite${pages.length === 1 ? '' : 'n'} bleiben bis zum Import erhalten`)
+    if (!v && pages.length) toast.info(`${pages.length} gescannte Seite${pages.length === 1 ? '' : 'n'} bleiben erhalten`)
     onOpenChange(v)
   }
 
@@ -146,8 +158,12 @@ export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Scannen</DialogTitle>
-          <DialogDescription>Alle gescannten Seiten werden zusammen als ein PDF-Dokument importiert.</DialogDescription>
+          <DialogTitle>{appendTo ? 'Seiten hinzuscannen' : 'Scannen'}</DialogTitle>
+          <DialogDescription>
+            {appendTo
+              ? `Die gescannten Seiten werden an „${appendTo.title}“ angehängt.`
+              : 'Alle gescannten Seiten werden zusammen als ein PDF-Dokument importiert.'}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -283,6 +299,8 @@ export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           </div>
         )}
 
+        {open && appendTo && <SignatureWarning ids={[appendTo.id]} />}
+
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             <p className="min-w-0 flex-1 break-words select-text">{error}</p>
@@ -308,7 +326,7 @@ export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             {pages.length > 0 && (
               <Button onClick={() => void finish()} disabled={busy}>
                 {finishing ? <Loader2 className="animate-spin" /> : <FileCheck />}
-                Fertig ({pages.length} Seite{pages.length === 1 ? '' : 'n'})
+                {appendTo ? 'Anhängen' : 'Fertig'} ({pages.length} Seite{pages.length === 1 ? '' : 'n'})
               </Button>
             )}
           </div>

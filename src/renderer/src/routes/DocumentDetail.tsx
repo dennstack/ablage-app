@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, Check, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, Search, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Combine, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, ScanLine, Search, Sparkles, Trash2 } from 'lucide-react'
 import { amountInput, parseAmount } from '@shared/amount'
 import type { Document, DocumentPatch } from '@shared/types'
 import { CategorySelect } from '@/components/CategorySelect'
@@ -10,6 +10,8 @@ import { DeadlineCard } from '@/components/DeadlineCard'
 import { FindBar, type FindHandle, type FindResult } from '@/components/FindBar'
 import { FindText } from '@/components/FindText'
 import { ImageViewer } from '@/components/ImageViewer'
+import { MergeDialog } from '@/components/MergeDialog'
+import { ScanDialog } from '@/components/ScanDialog'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -63,6 +65,8 @@ export function DocumentDetail() {
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
+  const [mergeOpen, setMergeOpen] = useState(false)
 
   const initialQuery = (location.state as { q?: string } | null)?.q ?? ''
   const findInput = useRef<HTMLInputElement>(null)
@@ -178,6 +182,16 @@ export function DocumentDetail() {
               <DropdownMenuItem onSelect={run(() => api['documents:showInFolder'](id), 'Im Explorer angezeigt')}>
                 <FolderOpen /> Im Explorer zeigen
               </DropdownMenuItem>
+              {(isPdf || isImage) && (
+                <>
+                  <DropdownMenuItem disabled={busy} onSelect={() => setScanOpen(true)}>
+                    <ScanLine /> Seiten hinzuscannen …
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={busy} onSelect={() => setMergeOpen(true)}>
+                    <Combine /> Mit Dokument zusammenführen …
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuItem disabled={busy} onSelect={run(() => api['documents:reclassify'](id), 'Klassifikation gestartet')}>
                 <Sparkles /> Neu klassifizieren
               </DropdownMenuItem>
@@ -333,6 +347,8 @@ export function DocumentDetail() {
         </aside>
       </div>
 
+      <ScanDialog open={scanOpen} onOpenChange={setScanOpen} appendTo={doc} />
+      <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} target={doc} />
       <ConfirmTrash
         id={confirmDelete ? id : null}
         title={doc.title}
