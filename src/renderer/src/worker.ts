@@ -1,8 +1,6 @@
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import type { PDFPageProxy } from 'pdfjs-dist'
 import type { WorkerPage, WorkerRequest } from '@shared/ipc'
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+import { loadPdf } from './lib/pdfjs'
 
 /** Longest side for pages sent to the vision model. */
 const OCR_MAX_PX = 1800
@@ -21,7 +19,7 @@ function scaledCanvas(width: number, height: number, maxSide: number): { canvas:
   return { canvas: new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale)), scale }
 }
 
-async function renderPdfPage(page: pdfjs.PDFPageProxy, targetMaxPx: number): Promise<Uint8Array> {
+async function renderPdfPage(page: PDFPageProxy, targetMaxPx: number): Promise<Uint8Array> {
   const base = page.getViewport({ scale: 1 })
   const scale = targetMaxPx / Math.max(base.width, base.height)
   const viewport = page.getViewport({ scale })
@@ -36,12 +34,7 @@ async function renderPdfPage(page: pdfjs.PDFPageProxy, targetMaxPx: number): Pro
 }
 
 async function handlePdf(req: WorkerRequest): Promise<{ pages: WorkerPage[]; thumbnail?: Uint8Array }> {
-  const task = pdfjs.getDocument({
-    data: req.data,
-    wasmUrl: './pdfjs/wasm/',
-    cMapUrl: './pdfjs/cmaps/',
-    standardFontDataUrl: './pdfjs/standard_fonts/'
-  })
+  const task = loadPdf(req.data)
   const doc = await task.promise
   try {
     const pages: WorkerPage[] = []

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, Check, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, Search, Sparkles, Trash2 } from 'lucide-react'
 import { amountInput, parseAmount } from '@shared/amount'
 import type { Document, DocumentPatch } from '@shared/types'
 import { CategorySelect } from '@/components/CategorySelect'
 import { ConfirmTrash } from '@/components/ConfirmTrash'
 import { DeadlineCard } from '@/components/DeadlineCard'
+import { FindBar, type FindHandle, type FindResult } from '@/components/FindBar'
+import { FindText } from '@/components/FindText'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,6 +19,8 @@ import { api, errorMessage } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { useCategories, useData } from '@/lib/hooks'
 import { useHotkeys } from '@/lib/hotkeys'
+
+const PdfViewer = lazy(() => import('@/components/PdfViewer').then((m) => ({ default: m.PdfViewer })))
 
 interface FormState {
   title: string
@@ -58,6 +62,20 @@ export function DocumentDetail() {
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
+  const initialQuery = (location.state as { q?: string } | null)?.q ?? ''
+  const findInput = useRef<HTMLInputElement>(null)
+  const findHandle = useRef<FindHandle>(null)
+  const [findOpen, setFindOpen] = useState(!!initialQuery)
+  const [findFocus, setFindFocus] = useState(false)
+  const [findQuery, setFindQuery] = useState(initialQuery)
+  const [findResult, setFindResult] = useState<FindResult>({ current: 0, total: 0 })
+
+  const openFind = (): void => {
+    setFindFocus(true)
+    setFindOpen(true)
+    findInput.current?.select()
+  }
+
   // live updates from the pipeline must not overwrite unsaved edits
   useEffect(() => {
     if (doc && !dirty) setForm(toForm(doc))
@@ -71,6 +89,7 @@ export function DocumentDetail() {
   useHotkeys({
     e: () => titleRef.current?.focus(),
     delete: () => setConfirmDelete(true),
+    'mod+f': openFind,
     'mod+s': () => {
       if (dirty && !saving) void save()
     },
@@ -112,7 +131,11 @@ export function DocumentDetail() {
     }
   }
 
-  const fileUrl = `ablage://file/${doc.id}?v=${encodeURIComponent(doc.relative_path)}`
+  const fileUrl = `ablage://file/${doc.id}?v=${doc.file_hash}`
+  const isPdf = doc.mime_type === 'application/pdf'
+  // scans have no text layer; their hits are shown in the recognized text
+  const findInPdf = isPdf && doc.ocr_source !== 'ollama-vision'
+  const activeQuery = findOpen ? findQuery.trim() : ''
   const busy = doc.status === 'pending' || doc.status === 'processing'
 
   return (
@@ -124,6 +147,9 @@ export function DocumentDetail() {
         <h1 className="truncate text-lg font-semibold">{doc.title}</h1>
         <StatusBadge status={doc.status} message={doc.status_message} />
         <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" size="icon" title="Im Dokument suchen (Strg+F)" onClick={openFind}>
+            <Search />
+          </Button>
           <Button variant="outline" onClick={run(() => api['documents:openExternal'](id), 'Geöffnet')}>
             <ExternalLink /> Öffnen
           </Button>
@@ -153,21 +179,37 @@ export function DocumentDetail() {
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_420px]">
-        <div className="min-h-0 bg-muted/40">
-          {doc.mime_type === 'application/pdf' ? (
-            <iframe src={fileUrl} title={doc.title} className="h-full w-full border-0" />
-          ) : doc.mime_type.startsWith('image/') ? (
-            <div className="flex h-full items-start justify-center overflow-auto p-6">
-              <img src={fileUrl} alt={doc.title} className="max-w-full shadow-md" />
-            </div>
-          ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
-              <p>Keine Vorschau für {doc.original_filename}</p>
-              <Button variant="outline" onClick={run(() => api['documents:openExternal'](id), 'Geöffnet')}>
-                <ExternalLink /> Mit Standardprogramm öffnen
-              </Button>
-            </div>
+        <div className="flex min-h-0 flex-col bg-muted/40">
+          {findOpen && (
+            <FindBar
+              inputRef={findInput}
+              autoFocus={findFocus}
+              query={findQuery}
+              result={findResult}
+              hint={findInPdf ? undefined : 'Treffer unter „Erkannter Text“'}
+              onQuery={setFindQuery}
+              onStep={(delta) => findHandle.current?.step(delta)}
+              onClose={() => setFindOpen(false)}
+            />
           )}
+          <div className="min-h-0 flex-1">
+            {isPdf ? (
+              <Suspense fallback={null}>
+                <PdfViewer key={fileUrl} ref={findInPdf ? findHandle : undefined} url={fileUrl} query={findInPdf ? activeQuery : ''} onResult={setFindResult} />
+              </Suspense>
+            ) : doc.mime_type.startsWith('image/') ? (
+              <div className="flex h-full items-start justify-center overflow-auto p-6">
+                <img src={fileUrl} alt={doc.title} className="max-w-full shadow-md" />
+              </div>
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                <p>Keine Vorschau für {doc.original_filename}</p>
+                <Button variant="outline" onClick={run(() => api['documents:openExternal'](id), 'Geöffnet')}>
+                  <ExternalLink /> Mit Standardprogramm öffnen
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
 
         <aside className="min-h-0 space-y-4 overflow-y-auto border-l p-5">
@@ -251,8 +293,16 @@ export function DocumentDetail() {
             </CardContent>
           </Card>
 
-          <Collapsible title="Erkannter Text">
-            <pre className="max-h-96 overflow-auto text-xs whitespace-pre-wrap">{doc.ocr_text || 'Kein Text vorhanden.'}</pre>
+          <Collapsible title="Erkannter Text" open={!findInPdf && !!activeQuery}>
+            <pre className="max-h-96 overflow-auto text-xs whitespace-pre-wrap">
+              {!doc.ocr_text ? (
+                'Kein Text vorhanden.'
+              ) : findInPdf ? (
+                doc.ocr_text
+              ) : (
+                <FindText ref={findHandle} text={doc.ocr_text} query={activeQuery} onResult={setFindResult} />
+              )}
+            </pre>
           </Collapsible>
           {doc.classifier_response && (
             <Collapsible title="Antwort des Klassifikators">
@@ -290,9 +340,9 @@ function Info({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Collapsible({ title, children }: { title: string; children: React.ReactNode }) {
+function Collapsible({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
   return (
-    <details className="group rounded-xl border bg-card p-4 shadow-xs">
+    <details open={open} className="group rounded-xl border bg-card p-4 shadow-xs">
       <summary className="cursor-pointer text-sm font-medium select-none">{title}</summary>
       <div className="mt-3">{children}</div>
     </details>

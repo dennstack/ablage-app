@@ -38,18 +38,21 @@ export function DocumentCard({
   categoryLabel,
   selected,
   index,
-  size = 'm'
+  size = 'm',
+  query
 }: {
   doc: DocumentListItem
   categoryLabel: string
   selected?: boolean
   index?: number
   size?: CardSize
+  query?: string
 }) {
   const styles = SIZE_STYLES[size]
   return (
     <Link
       to={`/documents/${doc.id}`}
+      state={{ q: query }}
       data-doc-index={index}
       className={`group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow hover:shadow-md ${selected ? 'ring-2 ring-primary' : ''}`}
     >

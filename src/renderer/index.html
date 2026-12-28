@@ -5,7 +5,7 @@
     <title>Ablage</title>
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' ablage: data: blob:; frame-src ablage:; object-src ablage:"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ablage:; style-src 'self' 'unsafe-inline'; img-src 'self' ablage: data: blob:"
     />
   </head>
   <body>

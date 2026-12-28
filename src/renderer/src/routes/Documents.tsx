@@ -61,10 +61,10 @@ export function Documents() {
     k: () => setSel((s) => Math.max(s - 1, 0)),
     enter: (e) => {
       if (!current || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return false
-      navigate(`/documents/${current.id}`)
+      navigate(`/documents/${current.id}`, { state: { q } })
     },
     e: () => {
-      if (current) navigate(`/documents/${current.id}`, { state: { edit: true } })
+      if (current) navigate(`/documents/${current.id}`, { state: { edit: true, q } })
     },
     delete: () => {
       if (current) setTrashId(current.id)
@@ -136,7 +136,7 @@ export function Documents() {
         {view === 'grid' ? (
           <div className={cardGridClass[cardSize]}>
             {items.map((d, i) => (
-              <DocumentCard key={d.id} doc={d} index={i} selected={i === sel} size={cardSize} categoryLabel={label(d.category_id)} />
+              <DocumentCard key={d.id} doc={d} index={i} selected={i === sel} size={cardSize} query={q} categoryLabel={label(d.category_id)} />
             ))}
           </div>
         ) : (
@@ -160,7 +160,7 @@ export function Documents() {
                       data-doc-index={i}
                       data-state={i === sel ? 'selected' : undefined}
                       className={cn('cursor-pointer', i === sel && 'ring-2 ring-primary ring-inset')}
-                      onClick={() => navigate(`/documents/${d.id}`)}
+                      onClick={() => navigate(`/documents/${d.id}`, { state: { q } })}
                     >
                       <TableCell className="max-w-md pl-4 whitespace-normal">
                         <div className="flex items-center gap-2 font-medium">

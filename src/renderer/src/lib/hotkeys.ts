@@ -48,6 +48,7 @@ export const SEARCH_INPUT_ID = 'document-search'
 
 export const shortcutList: { keys: string[]; label: string }[] = [
   { keys: ['Strg', 'K'], label: 'Suche fokussieren' },
+  { keys: ['Strg', 'F'], label: 'Im Dokument suchen' },
   { keys: ['J'], label: 'Nächstes Dokument' },
   { keys: ['K'], label: 'Vorheriges Dokument' },
   { keys: ['Enter'], label: 'Dokument öffnen' },

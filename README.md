@@ -46,6 +46,7 @@ Läuft Ollama auf einem anderen Gerät, gehen Dokumentinhalte unverschlüsselt p
 ## Funktionen
 
 - **Automatische Einordnung** – Ollama erkennt die Kategorie. Fällt es aus, greifen Stichwortregeln.
+- **Suche im Dokument** – `Strg+F` markiert Treffer direkt im PDF, bei Scans und Bildern im erkannten Text.
 - **Texterkennung** – PDF-Textlayer direkt, Scans und Bilder über ein Vision-Modell.
 - **Volltextsuche** – über alle Dokumente, mit SQLite FTS5.
 - **Fristen** – Zahlungs- und Kündigungsfristen werden erkannt, die Übersicht zeigt, was in 30 Tagen fällig ist. Eigene Fristen kannst du ergänzen und erkannte bearbeiten.

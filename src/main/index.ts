@@ -6,7 +6,7 @@ import { registerIpc } from './ipc'
 import { isInstalledWindowsBuild, loadAutoUpdater, Updater } from './updater'
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'ablage', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  { scheme: 'ablage', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
 ])
 
 // German date inputs and number formats regardless of OS locale
@@ -43,8 +43,7 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
       contextIsolation: true,
-      nodeIntegration: false,
-      plugins: true
+      nodeIntegration: false
     }
   })
   mainWindow.on('ready-to-show', () => mainWindow?.show())
@@ -76,7 +75,7 @@ function registerProtocol(): void {
       const doc = ctx.docs.get(id)
       if (!doc || !ctx.hasLibrary()) return new Response(null, { status: 404 })
       const res = await net.fetch(pathToFileURL(ctx.library().abs(doc.relative_path)).href)
-      return new Response(res.body, { headers: { 'Content-Type': doc.mime_type } })
+      return new Response(res.body, { headers: { 'Content-Type': doc.mime_type, 'Access-Control-Allow-Origin': '*' } })
     }
     return new Response(null, { status: 404 })
   })
