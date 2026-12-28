@@ -1,3 +1,4 @@
+import type { WordBox } from './find'
 import type {
   Category,
   CategorySaveInput,
@@ -59,6 +60,8 @@ export interface AblageApi {
   'documents:reclassify'(id: string): void
   'documents:showInFolder'(id: string): void
   'documents:openExternal'(id: string): void
+  /** Word positions per page of a scan; recognized on first use. */
+  'documents:words'(id: string): WordBox[][]
   'documents:pickAndImport'(): ImportResult[]
   'documents:importPaths'(paths: string[]): ImportResult[]
   'documents:suggestions'(prefix: string): string[]
@@ -116,6 +119,7 @@ export const channels: Channel[] = [
   'documents:reclassify',
   'documents:showInFolder',
   'documents:openExternal',
+  'documents:words',
   'documents:pickAndImport',
   'documents:importPaths',
   'documents:suggestions',
@@ -173,11 +177,14 @@ export interface WorkerRequest {
   /** Render pages to PNG for vision OCR. */
   renderPages: boolean
   maxPages: number
+  /** Only recognize word positions. */
+  words?: boolean
 }
 
 export interface WorkerPage {
   text: string
   png?: Uint8Array
+  words?: WordBox[]
 }
 
 export interface WorkerResponse {

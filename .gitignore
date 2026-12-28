@@ -4,6 +4,7 @@ dist/
 *.log
 .DS_Store
 src/renderer/public/pdfjs/
+src/renderer/public/tesseract/
 *.tsbuildinfo
 notes/
 test-results/

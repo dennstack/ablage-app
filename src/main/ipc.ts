@@ -244,6 +244,7 @@ export function registerIpc(
     const doc = ctx.docs.get(id)
     if (doc) await shell.openPath(ctx.library().abs(doc.relative_path))
   })
+  handle('documents:words', (id) => ctx.pipeline.words(z.string().parse(id)))
   handle('documents:pickAndImport', async () => {
     ctx.library()
     const win = getWindow()

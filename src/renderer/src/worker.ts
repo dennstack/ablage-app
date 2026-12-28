@@ -1,10 +1,13 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
 import type { WorkerPage, WorkerRequest } from '@shared/ipc'
 import { loadPdf } from './lib/pdfjs'
+import { recognizeWords } from './lib/tesseract'
 
 /** Longest side for pages sent to the vision model. */
 const OCR_MAX_PX = 1800
 const THUMB_WIDTH = 360
+/** About 250 dpi on A4; Tesseract loses small print below that. */
+const WORDS_MAX_PX = 3000
 
 async function canvasToPng(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<Uint8Array> {
   const blob =
@@ -19,7 +22,7 @@ function scaledCanvas(width: number, height: number, maxSide: number): { canvas:
   return { canvas: new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale)), scale }
 }
 
-async function renderPdfPage(page: PDFPageProxy, targetMaxPx: number): Promise<Uint8Array> {
+async function drawPdfPage(page: PDFPageProxy, targetMaxPx: number): Promise<HTMLCanvasElement> {
   const base = page.getViewport({ scale: 1 })
   const scale = targetMaxPx / Math.max(base.width, base.height)
   const viewport = page.getViewport({ scale })
@@ -30,7 +33,38 @@ async function renderPdfPage(page: PDFPageProxy, targetMaxPx: number): Promise<U
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   await page.render({ canvas, canvasContext: ctx, viewport }).promise
-  return canvasToPng(canvas)
+  return canvas
+}
+
+async function renderPdfPage(page: PDFPageProxy, targetMaxPx: number): Promise<Uint8Array> {
+  return canvasToPng(await drawPdfPage(page, targetMaxPx))
+}
+
+async function handleWords(req: WorkerRequest): Promise<{ pages: WorkerPage[] }> {
+  if (req.kind === 'image') {
+    const bitmap = await createImageBitmap(new Blob([req.data as BlobPart]))
+    const { canvas } = scaledCanvas(bitmap.width, bitmap.height, WORDS_MAX_PX)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+    const [words] = await recognizeWords(1, async () => ({ image: canvas, width: canvas.width, height: canvas.height }))
+    return { pages: [{ text: '', words }] }
+  }
+  const task = loadPdf(req.data)
+  try {
+    const doc = await task.promise
+    const pages = await recognizeWords(doc.numPages, async (i) => {
+      const page = await doc.getPage(i + 1)
+      const canvas = await drawPdfPage(page, WORDS_MAX_PX)
+      page.cleanup()
+      return { image: canvas, width: canvas.width, height: canvas.height }
+    })
+    return { pages: pages.map((words) => ({ text: '', words })) }
+  } finally {
+    await task.destroy()
+  }
 }
 
 async function handlePdf(req: WorkerRequest): Promise<{ pages: WorkerPage[]; thumbnail?: Uint8Array }> {
@@ -81,7 +115,7 @@ async function handleImage(req: WorkerRequest): Promise<{ pages: WorkerPage[]; t
 
 window.worker.onJob(async (req) => {
   try {
-    const result = req.kind === 'pdf' ? await handlePdf(req) : await handleImage(req)
+    const result = req.words ? await handleWords(req) : req.kind === 'pdf' ? await handlePdf(req) : await handleImage(req)
     window.worker.reply({ jobId: req.jobId, ...result })
   } catch (err) {
     window.worker.reply({ jobId: req.jobId, error: (err as Error).message ?? String(err) })

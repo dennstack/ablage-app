@@ -129,7 +129,7 @@ describe('deadline storage', () => {
     const db = new DatabaseSync(':memory:')
     db.exec('PRAGMA user_version = 0')
     migrate(db)
-    db.exec('ALTER TABLE documents DROP COLUMN deadlines; PRAGMA user_version = 2')
+    db.exec('ALTER TABLE documents DROP COLUMN deadlines; DROP TABLE word_boxes; PRAGMA user_version = 2')
     db.exec(`INSERT INTO documents (id, title, relative_path, file_hash, original_filename, mime_type, created_at, updated_at)
       VALUES ('alt', 'Alt', 'a.pdf', 'h', 'a.pdf', 'application/pdf', '2026-01-01', '2026-01-01')`)
     migrate(db)

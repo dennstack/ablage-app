@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findMatches } from '../src/shared/find'
+import { findMatches, findWords, type WordBox } from '../src/shared/find'
 
 const hits = (text: string, query: string): string[] => findMatches(text, query).map(([a, b]) => text.slice(a, b))
 
@@ -22,5 +22,22 @@ describe('findMatches', () => {
     expect(hits('1.234,50 € (netto) 1x234', '1.234')).toEqual(['1.234'])
     expect(hits('a (netto)', '(netto)')).toEqual(['(netto)'])
     expect(findMatches('abc', '  ')).toEqual([])
+  })
+})
+
+describe('findWords', () => {
+  const page = (...texts: string[]): WordBox[] => texts.map((text, i) => ({ text, x: i / 10, y: 0, w: 0.1, h: 0.02 }))
+  const found = (pages: WordBox[][], query: string): string[][] => findWords(pages, query).map((h) => h.map((w) => `${w.page}:${w.text}`))
+
+  it('returns the words a match touches', () => {
+    const pages = [page('Der', 'Stromvertrag,', 'gilt'), page('Strom', 'Vertrag')]
+    expect(found(pages, 'vertrag')).toEqual([['0:Stromvertrag,'], ['1:Vertrag']])
+    expect(found(pages, 'gilt strom')).toEqual([['0:gilt', '1:Strom']])
+    expect(found(pages, 'fehlt')).toEqual([])
+    expect(found([[], []], 'x')).toEqual([])
+  })
+
+  it('reports several matches in one word', () => {
+    expect(found([page('a', 'papa')], 'pa')).toEqual([['0:papa'], ['0:papa']])
   })
 })

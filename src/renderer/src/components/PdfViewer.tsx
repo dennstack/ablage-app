@@ -1,13 +1,15 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { createPortal } from 'react-dom'
 import { ZoomIn, ZoomOut, MoveHorizontal } from 'lucide-react'
 import { AnnotationMode } from 'pdfjs-dist'
 import { EventBus, FindState, LinkTarget, PDFFindController, PDFLinkService, PDFViewer as Viewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
-import { queryWords } from '@shared/find'
+import { type Hit, queryWords } from '@shared/find'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/api'
 import { loadPdf } from '@/lib/pdfjs'
 import type { FindHandle, FindResult } from './FindBar'
+import { HitBoxes, scrollToHit } from './HitBoxes'
 
 const FIT = 'page-width'
 
@@ -23,17 +25,23 @@ export function PdfViewer({
   ref,
   url,
   query,
+  hits,
+  hitIndex,
   onResult
 }: {
   ref?: Ref<FindHandle>
   url: string
+  /** Searches the text layer; scans pass `hits` instead. */
   query: string
+  hits: Hit[]
+  hitIndex: number
   onResult: (r: FindResult) => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const instance = useRef<Instance | null>(null)
   const activeQuery = useRef<string | string[]>('')
   const [ready, setReady] = useState(false)
+  const [layers, setLayers] = useState<HTMLDivElement[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -62,6 +70,7 @@ export function PdfViewer({
     }
     instance.current = { viewer, find, close: () => eventBus.dispatch('findbarclose', {}) }
 
+    let hitLayers: HTMLDivElement[] = []
     const report = ({ matchesCount }: { matchesCount: FindResult }): void => onResult({ ...matchesCount })
     eventBus.on('updatefindmatchescount', report)
     eventBus.on('updatefindcontrolstate', (e: { state: number; matchesCount: FindResult }) => {
@@ -72,7 +81,17 @@ export function PdfViewer({
     })
     eventBus.on('pagesinit', () => {
       viewer.currentScaleValue = FIT
+      hitLayers = Array.from({ length: viewer.pagesCount }, () => {
+        const layer = document.createElement('div')
+        layer.className = 'pointer-events-none absolute inset-0'
+        return layer
+      })
+      setLayers(hitLayers)
       setReady(true)
+    })
+    // pdf.js clears the page element whenever it renders again
+    eventBus.on('pagerendered', ({ pageNumber }: { pageNumber: number }) => {
+      viewer.getPageView(pageNumber - 1)?.div.append(hitLayers[pageNumber - 1])
     })
 
     const resize = new ResizeObserver(() => {
@@ -124,6 +143,16 @@ export function PdfViewer({
     else instance.current?.close()
   }, [ready, query])
 
+  useEffect(() => {
+    const viewer = instance.current?.viewer
+    if (!ready || !viewer || hits.length === 0) return
+    // pages outside the render buffer have lost their layer
+    layers.forEach((layer, i) => {
+      if (!layer.isConnected) viewer.getPageView(i)?.div.append(layer)
+    })
+    scrollToHit(containerRef.current)
+  }, [ready, layers, hits, hitIndex])
+
   useImperativeHandle(ref, () => ({ step: (delta) => instance.current?.find(activeQuery.current, 'again', delta < 0) }), [])
 
   if (error) return <p className="p-8 text-center text-sm text-destructive">PDF kann nicht angezeigt werden: {error}</p>
@@ -133,6 +162,7 @@ export function PdfViewer({
       <div ref={containerRef} tabIndex={0} className="absolute inset-0 overflow-auto outline-none">
         <div className="pdfViewer" />
       </div>
+      {hits.length > 0 && layers.map((layer, i) => createPortal(<HitBoxes hits={hits} index={hitIndex} page={i} />, layer, i))}
       <div className="absolute right-6 bottom-4 z-10 flex rounded-md border bg-background shadow-md">
         <Button variant="ghost" size="icon" title="Verkleinern" onClick={() => instance.current?.viewer.decreaseScale()}>
           <ZoomOut />

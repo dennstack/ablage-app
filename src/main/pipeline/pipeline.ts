@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { CategorySaveResult, Document, DocumentPatch, ImportResult, Settings } from '@shared/types'
+import type { WordBox } from '@shared/find'
 import type { Categories } from '../categories'
 import type { ClassificationResult, Classifier } from '../classifier/types'
 import type { DocumentRepo } from '../db/documents'
@@ -9,7 +10,7 @@ import { now } from '../db'
 import { mergeDeadlines } from '../deadlines'
 import { DIRS, type Library } from '../library/library'
 import { renderTemplate, stripExtension } from '../lib/naming'
-import { extractText, mimeFor } from '../ocr/extract'
+import { extractText, fileKind, mimeFor } from '../ocr/extract'
 import type { WorkerBridge } from '../ocr/workerBridge'
 import { Gate, SerialQueue } from './queue'
 
@@ -24,6 +25,8 @@ export function reviewReason(result: ClassificationResult, knownCategory: boolea
   if (result.confidence < threshold) return `Unsichere Einordnung (Konfidenz ${Math.round(result.confidence * 100)} %)`
   return null
 }
+
+const WORDS_TIMEOUT_MS = 15 * 60_000
 
 export interface PipelineDeps {
   docs: DocumentRepo
@@ -41,6 +44,7 @@ export class Pipeline {
   private queue = new SerialQueue()
   private gate = new Gate()
   private stopping = false
+  private wordJobs = new Map<string, Promise<WordBox[][]>>()
 
   constructor(private d: PipelineDeps) {}
 
@@ -205,6 +209,35 @@ export class Pipeline {
     }
   }
 
+  async words(id: string): Promise<WordBox[][]> {
+    const doc = this.d.docs.get(id)
+    if (!doc) throw new Error(`document ${id} not found`)
+    const hash = doc.file_hash
+    const cached = this.d.docs.wordBoxes(hash)
+    if (cached) return cached
+    let job = this.wordJobs.get(hash)
+    if (!job) {
+      job = this.recognizeWords(id, hash).finally(() => this.wordJobs.delete(hash))
+      this.wordJobs.set(hash, job)
+    }
+    return job
+  }
+
+  /** Only reading the file holds the gate; recognition can take minutes. */
+  private async recognizeWords(id: string, hash: string): Promise<WordBox[][]> {
+    const { data, kind } = await this.gate.shared(async () => {
+      const path = this.d.docs.get(id)?.relative_path
+      if (!path) throw new Error(`document ${id} not found`)
+      return { data: new Uint8Array(await readFile(this.d.library().abs(path))), kind: fileKind(extname(path)) }
+    })
+    if (kind === 'other') return []
+    const { pages } = await this.d.worker.run({ kind, data, renderPages: false, maxPages: 0, words: true }, WORDS_TIMEOUT_MS)
+    const words = pages.map((p) => p.words ?? [])
+    // purged or shut down in the meantime
+    if (!this.stopping && this.d.docs.get(id)) this.d.docs.saveWordBoxes(hash, words)
+    return words
+  }
+
   /** Editing metadata other than deadlines counts as confirming a document in review. */
   updateMetadata(id: string, patch: DocumentPatch): Promise<Document> {
     return this.edit(id, patch, Object.keys(patch).some((k) => k !== 'deadlines'))
@@ -339,6 +372,7 @@ export class Pipeline {
       await library.deleteSidecar(id)
       await rm(this.thumbPath(id), { force: true })
       this.d.docs.remove(id)
+      this.d.docs.removeWordBoxes(doc.file_hash)
       this.d.notify(id)
     })
   }

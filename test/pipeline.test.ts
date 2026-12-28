@@ -91,6 +91,30 @@ describe('Pipeline', () => {
     } as unknown as PipelineDeps)
   })
 
+  it('recognizes word positions once and forgets them on purge', async () => {
+    const image = async (name: string, content: string) => {
+      const doc = makeDoc({ relative_path: `Dokumente/${name}.png`, file_hash: content })
+      await writeFile(library.abs(doc.relative_path), content)
+      docs.insert(doc)
+      return doc
+    }
+    const words = [{ text: 'Strom', x: 0.1, y: 0.2, w: 0.3, h: 0.04 }]
+    const run = vi.fn().mockResolvedValue({ pages: [{ text: '', words }] })
+    ;(pipeline as unknown as { d: PipelineDeps }).d.worker.run = run
+
+    const doc = await image('scan', 'eins')
+    expect(await Promise.all([pipeline.words(doc.id), pipeline.words(doc.id)])).toEqual([[words], [words]])
+    expect(await pipeline.words(doc.id)).toEqual([words])
+    expect(run).toHaveBeenCalledTimes(1)
+    await pipeline.purge(doc.id)
+    expect(docs.wordBoxes('eins')).toBeNull()
+
+    const failing = await image('defekt', 'zwei')
+    run.mockRejectedValueOnce(new Error('kaputt'))
+    await expect(pipeline.words(failing.id)).rejects.toThrow('kaputt')
+    expect(await pipeline.words(failing.id)).toEqual([words])
+  })
+
   it('keeps a failed move retryable and records the new category in the sidecar', async () => {
     const doc = await add('alt')
     docs.reassignCategory('alt', 'neu')

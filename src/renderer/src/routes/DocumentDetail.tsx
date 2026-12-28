@@ -9,6 +9,7 @@ import { ConfirmTrash } from '@/components/ConfirmTrash'
 import { DeadlineCard } from '@/components/DeadlineCard'
 import { FindBar, type FindHandle, type FindResult } from '@/components/FindBar'
 import { FindText } from '@/components/FindText'
+import { ImageViewer } from '@/components/ImageViewer'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -19,6 +20,7 @@ import { api, errorMessage } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { useCategories, useData } from '@/lib/hooks'
 import { useHotkeys } from '@/lib/hotkeys'
+import { useScanSearch } from '@/lib/scanSearch'
 
 const PdfViewer = lazy(() => import('@/components/PdfViewer').then((m) => ({ default: m.PdfViewer })))
 
@@ -69,6 +71,23 @@ export function DocumentDetail() {
   const [findFocus, setFindFocus] = useState(false)
   const [findQuery, setFindQuery] = useState(initialQuery)
   const [findResult, setFindResult] = useState<FindResult>({ current: 0, total: 0 })
+
+  const isPdf = doc?.mime_type === 'application/pdf'
+  const isImage = !!doc?.mime_type.startsWith('image/')
+  // a PDF whose text recognition failed has no source either
+  const isScan = isImage || (isPdf && (doc?.ocr_source === 'ollama-vision' || (!doc?.ocr_source && doc?.status === 'error')))
+  const activeQuery = findOpen ? findQuery.trim() : ''
+  const scan = useScanSearch(id, isScan ? activeQuery : '')
+  const findIn = isScan && scan.hits.length > 0 ? 'scan' : isPdf && !isScan ? 'pdf' : 'text'
+  const findHint =
+    findIn !== 'text'
+      ? undefined
+      : {
+          idle: isScan ? undefined : 'Treffer unter „Erkannter Text“',
+          loading: 'Positionen im Scan werden ermittelt …',
+          ready: 'Nicht im Scan gefunden, siehe „Erkannter Text“',
+          error: `Markieren im Scan nicht möglich: ${scan.error}`
+        }[scan.status]
 
   const openFind = (): void => {
     setFindFocus(true)
@@ -132,10 +151,6 @@ export function DocumentDetail() {
   }
 
   const fileUrl = `ablage://file/${doc.id}?v=${doc.file_hash}`
-  const isPdf = doc.mime_type === 'application/pdf'
-  // scans have no text layer; their hits are shown in the recognized text
-  const findInPdf = isPdf && doc.ocr_source !== 'ollama-vision'
-  const activeQuery = findOpen ? findQuery.trim() : ''
   const busy = doc.status === 'pending' || doc.status === 'processing'
 
   return (
@@ -185,22 +200,28 @@ export function DocumentDetail() {
               inputRef={findInput}
               autoFocus={findFocus}
               query={findQuery}
-              result={findResult}
-              hint={findInPdf ? undefined : 'Treffer unter „Erkannter Text“'}
+              result={findIn === 'scan' ? { current: scan.index + 1, total: scan.hits.length } : findResult}
+              hint={findHint}
               onQuery={setFindQuery}
-              onStep={(delta) => findHandle.current?.step(delta)}
+              onStep={(delta) => (findIn === 'scan' ? scan.step(delta) : findHandle.current?.step(delta))}
               onClose={() => setFindOpen(false)}
             />
           )}
           <div className="min-h-0 flex-1">
             {isPdf ? (
               <Suspense fallback={null}>
-                <PdfViewer key={fileUrl} ref={findInPdf ? findHandle : undefined} url={fileUrl} query={findInPdf ? activeQuery : ''} onResult={setFindResult} />
+                <PdfViewer
+                  key={fileUrl}
+                  ref={findIn === 'pdf' ? findHandle : undefined}
+                  url={fileUrl}
+                  query={findIn === 'pdf' ? activeQuery : ''}
+                  hits={scan.hits}
+                  hitIndex={scan.index}
+                  onResult={setFindResult}
+                />
               </Suspense>
-            ) : doc.mime_type.startsWith('image/') ? (
-              <div className="flex h-full items-start justify-center overflow-auto p-6">
-                <img src={fileUrl} alt={doc.title} className="max-w-full shadow-md" />
-              </div>
+            ) : isImage ? (
+              <ImageViewer key={fileUrl} url={fileUrl} title={doc.title} hits={scan.hits} hitIndex={scan.index} />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
                 <p>Keine Vorschau für {doc.original_filename}</p>
@@ -293,11 +314,11 @@ export function DocumentDetail() {
             </CardContent>
           </Card>
 
-          <Collapsible title="Erkannter Text" open={!findInPdf && !!activeQuery}>
+          <Collapsible title="Erkannter Text" open={findIn === 'text' && !!activeQuery}>
             <pre className="max-h-96 overflow-auto text-xs whitespace-pre-wrap">
               {!doc.ocr_text ? (
                 'Kein Text vorhanden.'
-              ) : findInPdf ? (
+              ) : findIn !== 'text' ? (
                 doc.ocr_text
               ) : (
                 <FindText ref={findHandle} text={doc.ocr_text} query={activeQuery} onResult={setFindResult} />

@@ -1,6 +1,7 @@
 import type { SQLInputValue } from 'node:sqlite'
 import type { Deadline, Document, DocumentListItem, DocumentPage, DocumentQuery, UpcomingDeadline } from '@shared/types'
 import { actionDate } from '@shared/deadlines'
+import type { WordBox } from '@shared/find'
 import { type Db, now } from './index'
 
 const listColumns = `d.id, d.title, d.category_id, d.status, d.status_message, d.ocr_source, d.relative_path,
@@ -74,6 +75,20 @@ export class DocumentRepo {
 
   remove(id: string): void {
     this.db.prepare('DELETE FROM documents WHERE id = ?').run(id)
+  }
+
+  /** Words per page, or null if they were never recognized. */
+  wordBoxes(hash: string): WordBox[][] | null {
+    const row = this.db.prepare('SELECT pages FROM word_boxes WHERE file_hash = ?').get(hash) as { pages: string } | undefined
+    return row ? (JSON.parse(row.pages) as WordBox[][]) : null
+  }
+
+  saveWordBoxes(hash: string, pages: WordBox[][]): void {
+    this.db.prepare('INSERT OR REPLACE INTO word_boxes (file_hash, pages) VALUES (?, ?)').run(hash, JSON.stringify(pages))
+  }
+
+  removeWordBoxes(hash: string): void {
+    this.db.prepare('DELETE FROM word_boxes WHERE file_hash = ?').run(hash)
   }
 
   list(query: DocumentQuery, deleted = false): DocumentPage {

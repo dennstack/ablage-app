@@ -2,8 +2,9 @@ import { DatabaseSync } from 'node:sqlite'
 import m001 from './migrations/001_init.sql?raw'
 import m002 from './migrations/002_pending_sync.sql?raw'
 import m003 from './migrations/003_deadlines.sql?raw'
+import m004 from './migrations/004_word_boxes.sql?raw'
 
-const migrations = [m001, m002, m003]
+const migrations = [m001, m002, m003, m004]
 
 export type Db = DatabaseSync
 

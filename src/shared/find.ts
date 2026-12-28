@@ -31,3 +31,32 @@ export function findMatches(text: string, query: string): Match[] {
   if (phrase.length > 0 || words.length === 1) return phrase
   return search(words.sort((a, b) => b.length - a.length).join('|'))
 }
+
+/** Position as fractions of the page size, so it fits any zoom level. */
+export interface WordBox {
+  text: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Words covered by one match; a phrase can span lines and pages. */
+export type Hit = (WordBox & { page: number })[]
+
+export function findWords(pages: WordBox[][], query: string): Hit[] {
+  const words = pages.flatMap((page, i) => page.map((w) => ({ ...w, page: i })))
+  const starts: number[] = []
+  let text = ''
+  for (const w of words) {
+    starts.push(text.length)
+    text += `${w.text} `
+  }
+  let first = 0
+  return findMatches(text, query).map(([start, end]) => {
+    while (first + 1 < words.length && starts[first + 1] <= start) first++
+    let last = first
+    while (last + 1 < words.length && starts[last + 1] < end) last++
+    return words.slice(first, last + 1)
+  })
+}
